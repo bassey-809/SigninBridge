@@ -1,0 +1,25 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  html { font-size: 18px; }              /* larger default text for readability */
+  :focus-visible { outline: 4px solid #fde047; outline-offset: 2px; }
+}
+
+@layer components {
+  .btn { @apply inline-flex min-h-[3rem] items-center justify-center gap-2 rounded-xl px-5 py-2 text-lg font-bold transition-colors disabled:cursor-not-allowed disabled:opacity-50; }
+  .btn-primary { @apply btn bg-yellow-300 text-slate-950 hover:bg-yellow-200; }
+  .btn-secondary { @apply btn border-2 border-slate-400 bg-slate-800 text-white hover:bg-slate-700; }
+  .btn-danger { @apply btn bg-red-300 text-slate-950 hover:bg-red-200; }
+  .card { @apply rounded-2xl border border-slate-600 bg-slate-900 p-4; }
+  .field { @apply min-h-[3rem] w-full rounded-xl border-2 border-slate-400 bg-slate-950 px-4 py-2 text-lg text-white placeholder:text-slate-400; }
+  .chip { @apply inline-flex items-center gap-2 rounded-full border border-slate-500 bg-slate-800 px-3 py-1 text-base; }
+}
+
+dialog::backdrop { background: rgba(2, 6, 23, 0.85); }
+dialog { @apply rounded-2xl border-2 border-slate-400 bg-slate-900 p-6 text-white; max-width: min(40rem, 94vw); }
+
+@media (prefers-reduced-motion: reduce) {
+  * { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
+}

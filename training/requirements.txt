@@ -1,0 +1,9 @@
+# Use Python 3.10 or 3.11. TensorFlow 2.15 (the last with native Keras 2) has no wheels for Python 3.12+.
+# Keras 2 is needed because tensorflowjs saves the "Layers" format from Keras 2 models.
+numpy>=1.23,<2
+tensorflow==2.15.1
+tensorflowjs==4.17.0
+pytest>=8
+# If `pip install tensorflowjs` conflicts with other packages, use:
+#   pip install tensorflowjs==4.17.0 --no-deps
+# or run training in Google Colab and download frontend/public/models/signbridge/.

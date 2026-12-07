@@ -1,0 +1,71 @@
+/**
+ * Sign classifier running in the browser with TensorFlow.js.
+ * Loads the model exported by training/train.py:
+ *     public/models/signbridge/model.json (+ weight shards) and labels.json
+ */
+import * as tf from '@tensorflow/tfjs';
+import { FEATURE_DIM, LABELS_URL, MODEL_URL, SEQ_LEN } from '../config';
+import type { Prediction } from '../types';
+
+export interface ModelMeta {
+  version: number;
+  language: string;
+  labels: string[];
+  seqLen: number;
+  featureDim: number;
+  arch?: string;
+  trainedAt?: string;
+  smokeTest?: boolean;
+  metrics?: { test_accuracy: number; n_train: number; n_val: number; n_test: number };
+}
+
+/** Thrown when no trained model has been exported yet (the normal state on a fresh checkout). */
+export class ModelMissingError extends Error {
+  constructor() { super('No trained model found. Train one with training/train.py (see README).'); }
+}
+
+export class SignRecognizer {
+  private model: tf.LayersModel | null = null;
+  meta: ModelMeta | null = null;
+
+  async load(modelUrl = MODEL_URL, labelsUrl = LABELS_URL): Promise<void> {
+    let meta: ModelMeta;
+    try {
+      const res = await fetch(labelsUrl);
+      if (!res.ok) throw new ModelMissingError();
+      // The Vite dev server answers unknown URLs with index.html, so parse defensively.
+      meta = JSON.parse(await res.text()) as ModelMeta;
+    } catch (e) {
+      if (e instanceof ModelMissingError) throw e;
+      throw new ModelMissingError();
+    }
+    if (meta.featureDim !== FEATURE_DIM || meta.seqLen !== SEQ_LEN) {
+      throw new Error(`Model expects ${meta.seqLen}x${meta.featureDim} input but the app uses ${SEQ_LEN}x${FEATURE_DIM}. Retrain.`);
+    }
+    try { await tf.setBackend('webgl'); } catch { /* falls back to the default (cpu) backend */ }
+    await tf.ready();
+    const model = await tf.loadLayersModel(modelUrl);
+    const outDim = (model.outputs[0].shape as (number | null)[])[1];
+    if (outDim !== meta.labels.length) throw new Error(`Model has ${outDim} outputs but labels.json lists ${meta.labels.length}.`);
+    this.model = model;
+    this.meta = meta;
+    this.predict(Array.from({ length: SEQ_LEN }, () => new Array<number>(FEATURE_DIM).fill(0))); // warm-up (compiles shaders)
+  }
+
+  get ready(): boolean { return this.model !== null; }
+
+  /** @param sequence SEQ_LEN x FEATURE_DIM. Returns the top 3 guesses, best first. */
+  predict(sequence: number[][]): Prediction[] {
+    if (!this.model || !this.meta) throw new Error('Model not loaded');
+    const model = this.model;
+    const probs = tf.tidy(() => (model.predict(tf.tensor3d([sequence])) as tf.Tensor).dataSync() as Float32Array);
+    return topK(Array.from(probs), this.meta.labels, 3);
+  }
+}
+
+export function topK(probs: number[], labels: string[], k: number): Prediction[] {
+  return probs
+    .map((confidence, i) => ({ gloss: labels[i], confidence }))
+    .sort((a, b) => b.confidence - a.confidence)
+    .slice(0, k);
+}

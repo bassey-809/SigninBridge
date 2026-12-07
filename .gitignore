@@ -1,0 +1,16 @@
+node_modules/
+dist/
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.env.local
+# recorded data, corrections and trained artefacts stay on your machine
+backend/data/*
+!backend/data/.gitkeep
+training/artifacts/*
+training/reports/*
+training/smoke_out/
+frontend/public/mediapipe/
+frontend/public/models/signbridge/*
+!frontend/public/models/signbridge/.gitkeep

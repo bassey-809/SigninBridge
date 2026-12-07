@@ -1,0 +1,62 @@
+/** Thin client for the FastAPI backend. Every call can fail (backend is optional); callers handle that. */
+import { API_BASE } from '../config';
+import type { PhrasePack } from '../types';
+
+export class ApiError extends Error {
+  constructor(public status: number, message: string) { super(message); }
+}
+
+const TOKEN_KEY = 'sb_admin_token';
+export const getAdminToken = (): string => sessionStorage.getItem(TOKEN_KEY) ?? '';
+export const setAdminToken = (t: string): void => { t ? sessionStorage.setItem(TOKEN_KEY, t) : sessionStorage.removeItem(TOKEN_KEY); };
+
+async function req<T>(path: string, init: RequestInit = {}): Promise<T> {
+  const token = getAdminToken();
+  const res = await fetch(API_BASE + path, {
+    ...init,
+    signal: AbortSignal.timeout(8000),
+    headers: { 'Content-Type': 'application/json', ...(token ? { 'X-Admin-Token': token } : {}), ...(init.headers ?? {}) },
+  });
+  if (!res.ok) {
+    let detail = res.statusText;
+    try { const j = await res.json(); detail = typeof j.detail === 'string' ? j.detail : JSON.stringify(j.detail); } catch { /* not JSON */ }
+    throw new ApiError(res.status, detail || `HTTP ${res.status}`);
+  }
+  return res.status === 204 ? (undefined as T) : ((await res.json()) as T);
+}
+const json = (method: string, body?: unknown): RequestInit => ({ method, body: body === undefined ? undefined : JSON.stringify(body) });
+
+export interface SignSummary { gloss: string; frames: number; updatedAt?: string }
+export interface CorrectionSummary {
+  id: string; predicted: string | null; corrected: string; confidence: number; createdAt: string; hasFrames: boolean; promoted: boolean;
+}
+export interface SampleIn { label: string; frames: number[][]; signer?: string; session?: string; language?: string }
+
+export const api = {
+  health: () => req<{ status: string; adminProtected: boolean }>('/api/health'),
+  getPacks: () => req<PhrasePack[]>('/api/phrase-packs'),
+  putPack: (p: PhrasePack) => req<PhrasePack>(`/api/phrase-packs/${p.id}`, json('PUT', p)),
+  deletePack: (id: string) => req<void>(`/api/phrase-packs/${id}`, json('DELETE')),
+  listSigns: () => req<SignSummary[]>('/api/signs'),
+  getSign: (gloss: string) => req<{ gloss: string; frames: number[][] }>(`/api/signs/${gloss}`),
+  putSign: (gloss: string, frames: number[][]) => req<unknown>(`/api/signs/${gloss}`, json('PUT', { frames })),
+  deleteSign: (gloss: string) => req<void>(`/api/signs/${gloss}`, json('DELETE')),
+  addSample: (s: SampleIn) => req<{ id: string }>('/api/dataset/samples', json('POST', s)),
+  datasetSummary: () => req<{ total: number; labels: Record<string, number> }>('/api/dataset/summary'),
+  postCorrection: (c: { predicted: string | null; corrected: string; confidence: number; frames?: number[][] }) =>
+    req<{ id: string }>('/api/corrections', json('POST', { ...c, consent: true })),
+  listCorrections: () => req<CorrectionSummary[]>('/api/corrections'),
+  deleteCorrection: (id: string) => req<void>(`/api/corrections/${id}`, json('DELETE')),
+  promoteCorrection: (id: string) => req<{ sampleId: string }>(`/api/corrections/${id}/promote`, json('POST')),
+};
+
+/** Load every sign animation into one gloss -> frames map. Fails soft: returns {} if the backend is down. */
+export async function loadLibrary(): Promise<Record<string, number[][]>> {
+  try {
+    const list = await api.listSigns();
+    const entries = await Promise.all(list.map(async (s) => [s.gloss, (await api.getSign(s.gloss)).frames] as const));
+    return Object.fromEntries(entries);
+  } catch {
+    return {};
+  }
+}
