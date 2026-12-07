@@ -23,7 +23,7 @@ Version 1 runs in a desktop browser (Chrome or Edge recommended) with a webcam. 
 
 Honest limits:
 
-- **No trained model is included.** Real accuracy depends entirely on the data you record. Section 5 says how much and what kind.
+- **Only a small demo model is included** (HELLO, THANK-YOU, I-LOVE-YOU; see section 6a). Real accuracy depends entirely on the data you train on. Section 5 says how much and what kind.
 - **No sign motion library is included.** I cannot invent correct sign movements. Until you record signs (Collect page → "Use as the avatar animation"), the avatar shows a large caption card for each sign and fingerspells names letter by letter (letters also need recording to animate).
 - **The recogniser handles isolated signs**, not continuous signing or full sentences. Several signs in a row are joined into a short English sentence. It is not full ASL grammar.
 - **Gloss rules and phrase-pack glosses are a prototype simplification.** They must be reviewed by a fluent signer or certified interpreter before real use.
