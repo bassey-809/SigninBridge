@@ -156,6 +156,34 @@ Confidence note: the percentage is the model's softmax probability. It is a usef
 
 ---
 
+## 6a. Demo model included, and training without TensorFlow
+
+**A small demo model ships in `frontend/public/models/signbridge/`**, so the Translator page recognises three signs
+right away: **HELLO**, **THANK-YOU** and **I-LOVE-YOU**. It was trained on 90 public sample recordings (30 per sign,
+one signer, landscape webcam) from the "MP_Data" folder of github.com/matt-user/sign_language_detection, converted with
+the same feature code the app uses. Test accuracy was 12/12 on held-out recordings **of that same person**, so expect
+lower accuracy for other people. It is a demonstration, not a validated recogniser. How to sign for it:
+
+| Sign | What the recordings show |
+|---|---|
+| HELLO | one hand raised beside the forehead, moving outward (salute / wave) |
+| THANK-YOU | both hands at chin/chest height, moving forward and down |
+| I-LOVE-YOU | one hand held up to the side at head height, thumb, index and little finger up |
+
+Start with hands down, sign at a steady pace, then lower your hands so the app knows the sign has ended.
+Any other movement is still forced into one of these three words; the confidence score and confirm-before-speak help.
+Training your own model (sections 5, 6, 6b) replaces it.
+
+**`training/train_lite.py`** trains a smaller network with NumPy only and exports the same browser files, so it works
+on any Python 3 version without TensorFlow (`pip install numpy`). Same `--data` options as `train.py`:
+```bash
+python train_lite.py                                   # your recordings
+python train_lite.py --data kaggle_asl.npz --split-by-signer
+```
+It suits a handful of clearly different signs; for larger vocabularies use the LSTM in `train.py`.
+
+---
+
 ## 6b. Train on the Kaggle ASL dataset (no recording needed)
 
 Google's *Isolated Sign Language Recognition* competition published MediaPipe landmarks for about
@@ -242,7 +270,7 @@ Adding 20 to 30 of your own recordings per sign (section 5) on top of the Kaggle
 ```bash
 cd frontend && npm test            # vitest: features, segmenter, gloss rules (22 tests)
 cd backend  && pytest -q           # API tests (needs: pip install -r requirements.txt)
-cd training && pytest -q           # data pipeline + Kaggle importer tests (16 tests, NumPy only)
+cd training && pytest -q           # data pipeline, Kaggle importer, lite trainer (17 tests, NumPy only)
 ```
 Manual tests: `docs/TEST_CHECKLIST.md`. Presentation material: `docs/HOW_IT_WORKS.md`.
 
@@ -298,7 +326,7 @@ signbridge-ai/
 | "Loading detectors…" never finishes | Check internet (CDN) or use `npm run fetch-assets`. Open the browser console for the error. |
 | Very slow / low fps | Close other tabs, use Chrome, ensure hardware acceleration is on. GPU delegate falls back to CPU automatically. |
 | Hands not detected | More light in front of you, plain background, hands inside the picture. |
-| "No trained model" | Expected until you train (section 6). |
+| "No trained model" | The demo model files are missing from `frontend/public/models/signbridge/`; pull again or train (section 6). |
 | Model loads but recognises nothing correctly | Too little or too uniform data. Record more, from more sessions/people. |
 | Speech button disabled | Use Chrome or Edge. |
 | `pip install tensorflow==2.15.1` fails | You are on Python 3.12+. Use 3.10 or 3.11. |

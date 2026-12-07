@@ -1,0 +1,39 @@
+{
+  "version": 1,
+  "language": "ASL",
+  "labels": [
+    "HELLO",
+    "I-LOVE-YOU",
+    "THANK-YOU"
+  ],
+  "seqLen": 30,
+  "featureDim": 180,
+  "arch": "mlp-lite",
+  "trainedAt": "2026-12-07T11:40:06+00:00",
+  "smokeTest": false,
+  "metrics": {
+    "test_accuracy": 1.0,
+    "n_train": 78,
+    "n_val": 0,
+    "n_test": 12
+  },
+  "split": "random",
+  "source": "MP_Data sample recordings (github.com/matt-user/sign_language_detection), one signer, landscape webcam",
+  "per_class": {
+    "HELLO": {
+      "precision": 1.0,
+      "recall": 1.0,
+      "support": 4
+    },
+    "I-LOVE-YOU": {
+      "precision": 1.0,
+      "recall": 1.0,
+      "support": 4
+    },
+    "THANK-YOU": {
+      "precision": 1.0,
+      "recall": 1.0,
+      "support": 4
+    }
+  }
+}
