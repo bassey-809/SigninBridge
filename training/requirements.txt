@@ -4,6 +4,9 @@ numpy>=1.23,<2
 tensorflow==2.15.1
 tensorflowjs==4.17.0
 pytest>=8
+# Kaggle importer (import_kaggle.py) reads Parquet files:
+pandas>=2.0,<2.3
+pyarrow>=14
 # If `pip install tensorflowjs` conflicts with other packages, use:
 #   pip install tensorflowjs==4.17.0 --no-deps
 # or run training in Google Colab and download frontend/public/models/signbridge/.

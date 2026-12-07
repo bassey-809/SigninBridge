@@ -4,6 +4,8 @@ Typical use (from the training/ folder):
     python train.py                       # reads ../backend/data/dataset, writes into ../frontend/public/models/signbridge
     python train.py --arch gru --epochs 200
     python train.py --smoke-test          # checks the pipeline on SYNTHETIC data (the model is meaningless!)
+    python train.py --data kaggle_asl.npz --mirror --split-by-signer --aug-factor 1   # Kaggle data (import_kaggle.py)
+    python train.py --data kaggle_asl.npz ../backend/data/dataset --mirror --split-by-signer --aug-factor 1   # + yours
 
 Accuracy is measured on a held-out TEST split the model never trains or tunes on, and written to
 reports/metrics.json, reports/metrics.md and labels.json. Nothing here is hard-coded.
@@ -20,16 +22,17 @@ from pathlib import Path
 import numpy as np
 
 from config import FEATURE_DIM, SEQ_LEN
-from data import (augment, confusion_matrix, filter_labels, load_samples, per_class_report,
+from data import (augment, confusion_matrix, filter_labels, load_any, per_class_report, signer_split,
                   stratified_split)
+from kaggle_features import mirror_lr
 
 HERE = Path(__file__).resolve().parent
 
 
 def parse_args() -> argparse.Namespace:
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    p.add_argument("--data", default=str(HERE.parent / "backend" / "data" / "dataset"),
-                   help="folder (or .json file) with recorded samples")
+    p.add_argument("--data", nargs="+", default=[str(HERE.parent / "backend" / "data" / "dataset")],
+                   help="one or more recording folders, .json files or .npz bundles (from import_kaggle.py)")
     p.add_argument("--out", default=str(HERE.parent / "frontend" / "public" / "models" / "signbridge"),
                    help="where the TensorFlow.js model + labels.json are written")
     p.add_argument("--arch", default="lstm", choices=["lstm", "gru", "conv"])
@@ -42,6 +45,10 @@ def parse_args() -> argparse.Namespace:
     p.add_argument("--aug-factor", type=int, default=6, help="augmented copies of each training sample")
     p.add_argument("--include-fingerspelling", action="store_true",
                    help="also train on FS-* letter labels (default: they are only used by the avatar)")
+    p.add_argument("--mirror", action="store_true",
+                   help="add left/right mirrored copies of the TRAINING samples (helps with left-handed signers)")
+    p.add_argument("--split-by-signer", action="store_true",
+                   help="test on people never seen in training (honest accuracy; needs 3+ signers)")
     p.add_argument("--language", default="ASL")
     p.add_argument("--no-export", action="store_true")
     p.add_argument("--smoke-test", action="store_true", help="use synthetic data to test the pipeline only")
@@ -71,14 +78,22 @@ def main() -> int:
     if smoke:
         print("*** SMOKE TEST: synthetic data. The resulting model is meaningless. ***")
         X, y = synthetic_data()
+        signers = [f"s{i % 5}" for i in range(len(y))]
         out_dir = HERE / "smoke_out" if args.out == parser_default_out() else Path(args.out)
     else:
-        X, y, report = load_samples(args.data)
+        try:
+            X, y, report = load_any(args.data)
+        except (FileNotFoundError, ValueError) as e:
+            print(f"ERROR: {e}")
+            return 1
+        signers = report["signers"]
         print(f"Loaded {report['loaded']} samples from {report['files']} file(s); skipped: {report['skipped'] or 'none'}")
         out_dir = Path(args.out)
 
     excluded = () if (args.include_fingerspelling or smoke) else ("FS-",)
+    y_before = y
     X, y, dropped = filter_labels(X, y, exclude_prefixes=excluded, min_samples=args.min_samples)
+    signers = [s for s, lab in zip(signers, y_before) if lab not in dropped]
     for label, why in sorted(dropped.items()):
         print(f"  dropped {label}: {why}")
 
@@ -89,7 +104,16 @@ def main() -> int:
     index = {l: i for i, l in enumerate(labels)}
     yi = np.array([index[l] for l in y], dtype=np.int32)
 
-    tr, va, te = stratified_split(y, args.val, args.test, args.seed)
+    if args.split_by_signer:
+        try:
+            tr, va, te = signer_split(y, signers, args.val, args.test, args.seed)
+        except ValueError as e:
+            print(f"ERROR: {e}")
+            return 1
+        sig = [str(x) for x in signers]
+        print(f"Split by signer: test people {sorted({sig[i] for i in te})}, validation people {sorted({sig[i] for i in va})}")
+    else:
+        tr, va, te = stratified_split(y, args.val, args.test, args.seed)
     if len(va) == 0 or len(te) == 0:
         print("ERROR: not enough samples per sign to make validation and test splits (need >= 5 per sign).")
         return 1
@@ -100,9 +124,14 @@ def main() -> int:
 
     # Augment ONLY the training split.
     rng = np.random.default_rng(args.seed)
-    Xtr = [X[tr]] + [augment(X[tr], rng) for _ in range(max(0, args.aug_factor))]
+    base_X, base_y = X[tr], yi[tr]
+    if args.mirror:
+        base_X = np.concatenate([base_X, mirror_lr(base_X)])
+        base_y = np.concatenate([base_y, base_y])
+    Xtr = [base_X] + [augment(base_X, rng) for _ in range(max(0, args.aug_factor))]
     Xtr = np.concatenate(Xtr)
-    ytr = np.tile(yi[tr], 1 + max(0, args.aug_factor))
+    ytr = np.tile(base_y, 1 + max(0, args.aug_factor))
+    print(f"Training on {len(Xtr)} sequences after mirroring/augmentation")
 
     # Import TensorFlow only now (after data checks, so errors above are fast).
     try:
@@ -133,8 +162,12 @@ def main() -> int:
         "n_train": int(len(tr)), "n_val": int(len(va)), "n_test": int(len(te)),
         "per_class": per_class_report(cm, labels),
         "confusion_matrix": cm.tolist(),
-        "note": "Measured on a held-out random split of your own recordings. If train and test samples come "
-                "from the same person and session this OVER-estimates real-world accuracy.",
+        "split": "by signer" if args.split_by_signer else "random",
+        "data": [str(d) for d in args.data] if not smoke else ["synthetic"],
+        "note": ("Measured on people the model never saw during training (split by signer)."
+                 if args.split_by_signer else
+                 "Measured on a held-out random split. If train and test samples come from the same person "
+                 "and session this OVER-estimates real-world accuracy."),
     }
     print(f"\nTEST accuracy: {acc:.3f} on {len(te)} samples")
 
@@ -171,6 +204,7 @@ def render_markdown(meta: dict, m: dict, labels: list[str]) -> str:
     lines = [f"# Recogniser evaluation ({meta['trainedAt']})", "",
              f"- architecture: {meta['arch']}", f"- signs: {len(labels)}",
              f"- train/val/test samples: {m['n_train']}/{m['n_val']}/{m['n_test']}",
+             f"- split: {m.get('split', 'random')}; data: {', '.join(m.get('data', []))}",
              f"- **test accuracy: {m['test_accuracy']:.3f}** (on {m['n_test']} held-out samples)"]
     if meta["smokeTest"]:
         lines.append("- **SMOKE TEST on synthetic data: this number says nothing about real signing.**")

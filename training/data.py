@@ -34,6 +34,7 @@ def load_samples(path: str | Path) -> tuple[np.ndarray, list[str], dict]:
     files = sorted(path.rglob("*.json")) if path.is_dir() else [path]
     X: list[np.ndarray] = []
     y: list[str] = []
+    signers: list[str] = []
     skipped: Counter = Counter()
     for f in files:
         try:
@@ -59,8 +60,42 @@ def load_samples(path: str | Path) -> tuple[np.ndarray, list[str], dict]:
                 continue
             X.append(arr)
             y.append(label.strip())
+            signers.append(str(rec.get("signer") or "unknown"))
     Xa = np.stack(X) if X else np.zeros((0, SEQ_LEN, FEATURE_DIM), dtype=np.float32)
-    return Xa, y, {"files": len(files), "loaded": len(y), "skipped": dict(skipped)}
+    return Xa, y, {"files": len(files), "loaded": len(y), "skipped": dict(skipped), "signers": signers}
+
+
+def load_npz(path: str | Path) -> tuple[np.ndarray, list[str], dict]:
+    """Load a bundle written by import_kaggle.py. Same return shape as load_samples."""
+    with np.load(path, allow_pickle=False) as z:
+        X = z["X"].astype(np.float32)
+        y = [str(s) for s in z["labels"]]
+        signers = [str(s) for s in z["signers"]] if "signers" in z else ["unknown"] * len(y)
+    if X.ndim != 3 or X.shape[1:] != (SEQ_LEN, FEATURE_DIM):
+        raise ValueError(f"{path}: expected sequences of shape ({SEQ_LEN}, {FEATURE_DIM}), got {X.shape[1:]}")
+    ok = np.isfinite(X).all(axis=(1, 2))
+    keep = np.flatnonzero(ok)
+    return (X[keep], [y[i] for i in keep],
+            {"files": 1, "loaded": int(len(keep)), "skipped": ({"NaN/inf": int((~ok).sum())} if (~ok).any() else {}),
+             "signers": [signers[i] for i in keep]})
+
+
+def load_any(paths: Iterable[str | Path]) -> tuple[np.ndarray, list[str], dict]:
+    """Load and combine several sources: recording folders, .json files and .npz bundles."""
+    Xs, ys, signers, skipped = [], [], [], Counter()
+    files = 0
+    for p in paths:
+        p = Path(p)
+        if not p.exists():
+            raise FileNotFoundError(f"{p} does not exist")
+        X, y, rep = load_npz(p) if p.suffix == ".npz" else load_samples(p)
+        Xs.append(X)
+        ys += y
+        signers += rep["signers"]
+        skipped.update(rep["skipped"])
+        files += rep["files"]
+    X = np.concatenate(Xs) if Xs else np.zeros((0, SEQ_LEN, FEATURE_DIM), dtype=np.float32)
+    return X, ys, {"files": files, "loaded": len(ys), "skipped": dict(skipped), "signers": signers}
 
 
 def filter_labels(X: np.ndarray, y: list[str], *, exclude_prefixes: Iterable[str] = (), min_samples: int = 1):
@@ -97,6 +132,38 @@ def stratified_split(y: list[str], val_frac: float = 0.15, test_frac: float = 0.
         va.extend(idx[n_te:n_te + n_va].tolist())
         tr.extend(idx[n_te + n_va:].tolist())
     return np.array(tr, dtype=int), np.array(va, dtype=int), np.array(te, dtype=int)
+
+
+def signer_split(y: list[str], signers: list[str], val_frac: float = 0.15, test_frac: float = 0.15,
+                 seed: int = 42):
+    """Split by PERSON: everyone's samples go to exactly one of train/val/test, so the test score
+    shows how well the model works for people it has never seen. Needs at least 3 signers."""
+    groups = sorted(set(signers))
+    if len(groups) < 3:
+        raise ValueError(f"--split-by-signer needs at least 3 different signers, found {len(groups)}")
+    rng = np.random.default_rng(seed)
+    order = list(groups)
+    rng.shuffle(order)
+    counts = Counter(signers)
+    total = len(signers)
+    test_g, val_g = set(), set()
+    acc = 0
+    for g in order:  # fill test, then val, by sample count; keep at least one signer for training
+        if acc < total * test_frac and len(test_g) < len(order) - 2:
+            test_g.add(g)
+        elif acc < total * (test_frac + val_frac) and len(test_g) + len(val_g) < len(order) - 1:
+            val_g.add(g)
+        else:
+            continue
+        acc += counts[g]
+    if not val_g:  # make sure validation is not empty
+        g = next(g for g in order if g not in test_g)
+        val_g.add(g)
+    s = np.asarray(signers)
+    te = np.flatnonzero(np.isin(s, list(test_g)))
+    va = np.flatnonzero(np.isin(s, list(val_g)))
+    tr = np.flatnonzero(~np.isin(s, list(test_g | val_g)))
+    return tr, va, te
 
 
 def augment(X: np.ndarray, rng: np.random.Generator, *, scale: float = 0.10, rot: float = 0.15,

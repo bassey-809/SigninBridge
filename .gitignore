@@ -14,3 +14,6 @@ training/smoke_out/
 frontend/public/mediapipe/
 frontend/public/models/signbridge/*
 !frontend/public/models/signbridge/.gitkeep
+# Kaggle download and converted data (large; stays on your machine)
+training/*.npz
+training/asl-signs*.zip

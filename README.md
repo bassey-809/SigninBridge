@@ -1,4 +1,3 @@
-<<<<<<< HEAD
 # SignBridge AI
 
 A two-way sign language translator prototype for hospitals and banks, built for a university System Analysis project.
@@ -157,6 +156,68 @@ Confidence note: the percentage is the model's softmax probability. It is a usef
 
 ---
 
+## 6b. Train on the Kaggle ASL dataset (no recording needed)
+
+Google's *Isolated Sign Language Recognition* competition published MediaPipe landmarks for about
+94,000 short clips of **250 ASL signs by 21 Deaf signers**. `training/import_kaggle.py` converts them
+into exactly the numbers the app computes from the webcam (`training/kaggle_features.py` is a copy of
+`frontend/src/lib/features.ts`, and a test checks the two agree), so the model works in the browser.
+
+**What it covers.** The vocabulary comes from a children's word list. The default import takes the 42
+signs most useful here, mapped to the app's glosses:
+
+- from the starter vocabulary: HELLO, GOODBYE (`bye`), YES, NO, PLEASE, THANK-YOU, SICK, WATER, WAIT, WHERE, and PAIN (Kaggle `owie`, the ASL sign HURT)
+- extra: HUNGRY, THIRSTY, DRINK, FOOD, FINE, BAD, SLEEP, SAD, HAPPY, TIME, NOW, LATER, TOMORROW, YESTERDAY, WHO, WHY, HOME, POLICE, CALL, MOM, DAD, FINISH, HEAD, EAR, EYE, MOUTH, NOSE, TOOTH, ARM, FEET, HOT
+
+**Not in the dataset:** DOCTOR, NURSE, MEDICINE, HOSPITAL, MONEY, BANK, ACCOUNT, HELP, EMERGENCY and the
+other hospital/bank signs. Record those yourself (section 5) and train on both sources together.
+
+### Steps (Windows PowerShell, from the project folder)
+
+1. **Get the data** (free Kaggle account). Open https://www.kaggle.com/competitions/asl-signs, press
+   **Join Competition** / accept the rules (read them: they say how the data may be used). Then create an API token
+   (Kaggle → Settings → API → *Create New Token*) and put the downloaded `kaggle.json` in `C:\Users\<you>\.kaggle\`.
+   ```powershell
+   cd training
+   .venv\Scripts\activate                 # the Python 3.10/3.11 training environment from section 6
+   pip install -r requirements.txt kaggle
+   kaggle competitions download -c asl-signs   # about 40 GB; do NOT unzip it
+   ```
+   Or download the zip from the competition's **Data** tab in the browser. Free disk space needed: ~45 GB.
+2. **Convert** (reads the zip directly; roughly 10 to 40 minutes depending on the PC):
+   ```powershell
+   python import_kaggle.py --source asl-signs.zip
+   ```
+   This writes `training/kaggle_asl.npz` (a few hundred MB). Options: `--list-signs` shows all 250 signs,
+   `--signs hello,yes,no,owie` picks your own, `--signs all` takes everything, `--max-per-sign 150` is a quick test.
+3. **Train:**
+   ```powershell
+   python train.py --data kaggle_asl.npz --mirror --split-by-signer --aug-factor 1
+   # Kaggle data + your own recordings (needed for DOCTOR, MEDICINE, BANK ...):
+   python train.py --data kaggle_asl.npz ..\backend\data\dataset --mirror --split-by-signer --aug-factor 1
+   ```
+   `--mirror` adds left/right mirrored copies of the training clips (left-handed signers, mirrored cameras).
+   `--split-by-signer` keeps whole people out of training and tests on them, so the reported accuracy is for
+   **people the model has never seen**. This is the honest number to quote. Training on ~16,000 clips takes
+   longer than on your own recordings; `--arch gru` is a little faster. `--aug-factor 1` keeps memory use to about 2 GB:
+   the Kaggle data already varies a lot, and the default (6 extra copies) would need over 6 GB of RAM.
+4. Reload the browser. The Translator page loads the new model.
+
+### Known differences between the Kaggle data and your webcam (expect lower live accuracy than the test score)
+
+- **Image shape.** The Kaggle clips are portrait phone selfies; your webcam is landscape. MediaPipe stores x and y
+  as fractions of width and height, so the importer converts with `--aspect 0.75` (3:4 portrait, the best public
+  estimate). If live recognition is poor, try re-importing with `--aspect 0.5625` (9:16).
+- **One hand on the phone.** Many signers held the phone with one hand, so some two-handed signs were signed with one.
+- **Distance and angle.** Phone held close vs. a laptop camera further away. The shoulder-based normalisation
+  removes most of this, not all of it.
+- **Different MediaPipe models.** The dataset used MediaPipe Holistic; the app uses the separate hand, pose and face
+  landmarkers. Points and index numbers are the same, but the detectors differ slightly.
+
+Adding 20 to 30 of your own recordings per sign (section 5) on top of the Kaggle data is the best fix for all four.
+
+---
+
 ## 7. How each requirement is met
 
 | Req | Where |
@@ -181,7 +242,7 @@ Confidence note: the percentage is the model's softmax probability. It is a usef
 ```bash
 cd frontend && npm test            # vitest: features, segmenter, gloss rules (22 tests)
 cd backend  && pytest -q           # API tests (needs: pip install -r requirements.txt)
-cd training && pytest -q           # data pipeline tests (6 tests, NumPy only)
+cd training && pytest -q           # data pipeline + Kaggle importer tests (16 tests, NumPy only)
 ```
 Manual tests: `docs/TEST_CHECKLIST.md`. Presentation material: `docs/HOW_IT_WORKS.md`.
 
@@ -226,7 +287,7 @@ signbridge-ai/
 │     ├─ components/     WebcamPanel, AvatarPanel, Transcript, InputBar, PhrasePacks, ConfirmCard ...
 │     └─ pages/          TranslatorPage, CollectPage, AdminPage
 ├─ backend/              FastAPI (app/, tests/, data/)
-└─ training/             train.py, data.py, model.py, export.py, tests/
+└─ training/             train.py, data.py, model.py, export.py, import_kaggle.py, kaggle_features.py, tests/
 ```
 
 ## 12. Troubleshooting
@@ -242,7 +303,3 @@ signbridge-ai/
 | Speech button disabled | Use Chrome or Edge. |
 | `pip install tensorflow==2.15.1` fails | You are on Python 3.12+. Use 3.10 or 3.11. |
 | Backend chip says "offline" | Start `uvicorn` on port 8000, or set `VITE_API_URL`. CORS allows `localhost:5173` by default (`SIGNBRIDGE_CORS` to change). |
-=======
-# SigninBridge
-Ai power system to help death and dumb people
->>>>>>> a6b7891f41a1d005c1a81acbfce00678f1819f15
