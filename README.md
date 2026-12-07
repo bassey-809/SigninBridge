@@ -1,3 +1,4 @@
+<<<<<<< HEAD
 # SignBridge AI
 
 A two-way sign language translator prototype for hospitals and banks, built for a university System Analysis project.
@@ -241,3 +242,7 @@ signbridge-ai/
 | Speech button disabled | Use Chrome or Edge. |
 | `pip install tensorflow==2.15.1` fails | You are on Python 3.12+. Use 3.10 or 3.11. |
 | Backend chip says "offline" | Start `uvicorn` on port 8000, or set `VITE_API_URL`. CORS allows `localhost:5173` by default (`SIGNBRIDGE_CORS` to change). |
+=======
+# SigninBridge
+Ai power system to help death and dumb people
+>>>>>>> a6b7891f41a1d005c1a81acbfce00678f1819f15
