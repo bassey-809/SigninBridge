@@ -1,0 +1,27 @@
+{
+  "version": 1,
+  "language": "ASL",
+  "labels": [
+    "GOODBYE",
+    "HELLO",
+    "NO",
+    "PLEASE",
+    "SICK",
+    "THANK-YOU",
+    "WAIT",
+    "WATER",
+    "WHERE",
+    "YES"
+  ],
+  "seqLen": 30,
+  "featureDim": 180,
+  "arch": "lstm",
+  "trainedAt": "2026-12-13T08:14:30+00:00",
+  "smokeTest": false,
+  "metrics": {
+    "test_accuracy": 0.9211045364891519,
+    "n_train": 2363,
+    "n_val": 507,
+    "n_test": 507
+  }
+}

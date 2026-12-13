@@ -35,6 +35,7 @@ Two measurements, both on recordings the model never trained on:
 | **New people**: trained on 17 signers, tested on the other 4 | 658 | **89.8 %** |
 | Same, only answers with confidence ≥ 75 % (the app's default threshold; 91 % of answers) | 600 | 93.5 % |
 | Same, answers below 75 % (the app asks for confirmation) | 58 | 51.7 % |
+| Final model (all 21 signers), random 15 % test split; people also seen in training, so optimistic. This is the figure the app shows. | 507 | 92.1 % |
 
 Per sign on new people (recall): WATER 0.99, SICK 0.97, PLEASE 0.94, WHERE 0.94, YES 0.93,
 GOODBYE 0.91, WAIT 0.88, HELLO 0.81, THANK-YOU 0.79, NO 0.75.
