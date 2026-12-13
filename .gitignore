@@ -14,3 +14,7 @@ training/smoke_out/
 frontend/public/mediapipe/
 frontend/public/models/signbridge/*
 !frontend/public/models/signbridge/.gitkeep
+# public-dataset samples: only the zip is committed; unzipped samples and downloads stay local
+training/data/*
+!training/data/signbridge_training_data.zip
+training/kaggle_cache/
