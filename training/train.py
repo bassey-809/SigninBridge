@@ -40,6 +40,8 @@ def parse_args() -> argparse.Namespace:
     p.add_argument("--test", type=float, default=0.15)
     p.add_argument("--min-samples", type=int, default=8, help="drop signs with fewer samples than this")
     p.add_argument("--aug-factor", type=int, default=6, help="augmented copies of each training sample")
+    p.add_argument("--mirror", action="store_true",
+                   help="also flip training samples left/right (left- and right-handed signers)")
     p.add_argument("--include-fingerspelling", action="store_true",
                    help="also train on FS-* letter labels (default: they are only used by the avatar)")
     p.add_argument("--language", default="ASL")
@@ -100,7 +102,7 @@ def main() -> int:
 
     # Augment ONLY the training split.
     rng = np.random.default_rng(args.seed)
-    Xtr = [X[tr]] + [augment(X[tr], rng) for _ in range(max(0, args.aug_factor))]
+    Xtr = [X[tr]] + [augment(X[tr], rng, mirror_prob=0.5 if args.mirror else 0.0) for _ in range(max(0, args.aug_factor))]
     Xtr = np.concatenate(Xtr)
     ytr = np.tile(yi[tr], 1 + max(0, args.aug_factor))
 

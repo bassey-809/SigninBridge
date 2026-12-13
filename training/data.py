@@ -99,12 +99,37 @@ def stratified_split(y: list[str], val_frac: float = 0.15, test_frac: float = 0.
     return np.array(tr, dtype=int), np.array(va, dtype=int), np.array(te, dtype=int)
 
 
-def augment(X: np.ndarray, rng: np.random.Generator, *, scale: float = 0.10, rot: float = 0.15,
-            shift: float = 0.05, noise: float = 0.01, max_roll: int = 2) -> np.ndarray:
-    """Random scale, in-plane rotation, shift, noise and small time shift.
-    Missing body parts are stored as exact zeros and stay zero."""
+# Point order inside one frame (see frontend/src/config.ts): pose 7 | left hand 21 | right hand 21 | face 11.
+# MIRROR_PERM[i] = the point that lands at position i when the body is flipped left <-> right.
+_POSE_MIRROR = [0, 2, 1, 4, 3, 6, 5]                      # nose, shoulders, elbows, wrists
+_FACE_MIRROR = [0, 1, 2, 4, 3, 6, 5, 8, 7, 10, 9]         # nose, lips, mouth corners, eyes, eyebrows
+MIRROR_PERM = np.array(
+    _POSE_MIRROR
+    + [7 + 21 + k for k in range(21)]                     # left-hand slot takes the right hand
+    + [7 + k for k in range(21)]                          # right-hand slot takes the left hand
+    + [49 + k for k in _FACE_MIRROR]
+)
+
+
+def mirror(X: np.ndarray) -> np.ndarray:
+    """Flip signs left <-> right (as if signed with the other dominant hand)."""
     n, t, d = X.shape
-    pts = X.reshape(n, t, d // 3, 3).astype(np.float32).copy()
+    pts = X.reshape(n, t, d // 3, 3)[:, :, MIRROR_PERM].copy()
+    pts[..., 0] *= -1.0
+    return pts.reshape(n, t, d)
+
+
+def augment(X: np.ndarray, rng: np.random.Generator, *, scale: float = 0.10, rot: float = 0.15,
+            shift: float = 0.05, noise: float = 0.01, max_roll: int = 2, mirror_prob: float = 0.0) -> np.ndarray:
+    """Random scale, in-plane rotation, shift, noise and small time shift, and (optionally) a
+    left/right mirror with probability mirror_prob. Missing body parts are exact zeros and stay zero."""
+    n, t, d = X.shape
+    X = X.astype(np.float32).copy()
+    if mirror_prob > 0:
+        flip = rng.random(n) < mirror_prob
+        if flip.any():
+            X[flip] = mirror(X[flip])
+    pts = X.reshape(n, t, d // 3, 3)
     present = (np.abs(pts).sum(axis=-1) > 1e-8)[..., None]
 
     pts *= rng.uniform(1 - scale, 1 + scale, (n, 1, 1, 1)).astype(np.float32)

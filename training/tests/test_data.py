@@ -70,3 +70,16 @@ def test_confusion_and_per_class():
     rep = per_class_report(cm, ["A", "B"])
     assert rep["A"]["recall"] == 0.5 and rep["A"]["precision"] == 1.0
     assert rep["B"]["precision"] == 2 / 3
+
+
+def test_mirror_swaps_sides_and_is_its_own_inverse():
+    from data import mirror
+    rng = np.random.default_rng(1)
+    X = rng.normal(size=(2, SEQ_LEN, FEATURE_DIM)).astype(np.float32)
+    pts = X.reshape(2, SEQ_LEN, -1, 3)
+    m = mirror(X).reshape(2, SEQ_LEN, -1, 3)
+    # left shoulder (pose slot 1) becomes the flipped right shoulder (slot 2)
+    assert np.allclose(m[..., 1, 0], -pts[..., 2, 0]) and np.allclose(m[..., 1, 1], pts[..., 2, 1])
+    # left-hand block (points 7..27) becomes the flipped right-hand block (28..48)
+    assert np.allclose(m[..., 7:28, 0], -pts[..., 28:49, 0])
+    assert np.allclose(mirror(mirror(X)), X)
