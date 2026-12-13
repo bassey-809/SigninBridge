@@ -42,6 +42,8 @@ def parse_args() -> argparse.Namespace:
     p.add_argument("--aug-factor", type=int, default=6, help="augmented copies of each training sample")
     p.add_argument("--mirror", action="store_true",
                    help="also flip training samples left/right (left- and right-handed signers)")
+    p.add_argument("--balance", action="store_true",
+                   help="weight signs by 1/count so signs with few samples count as much as signs with many")
     p.add_argument("--include-fingerspelling", action="store_true",
                    help="also train on FS-* letter labels (default: they are only used by the avatar)")
     p.add_argument("--language", default="ASL")
@@ -122,8 +124,12 @@ def main() -> int:
         tf.keras.callbacks.EarlyStopping(monitor="val_loss", patience=20, restore_best_weights=True),
         tf.keras.callbacks.ReduceLROnPlateau(monitor="val_loss", factor=0.5, patience=8, min_lr=1e-5),
     ]
+    class_weight = None
+    if args.balance:
+        counts = np.bincount(ytr, minlength=len(labels)).astype(np.float64)
+        class_weight = {i: float(len(ytr) / (len(labels) * c)) for i, c in enumerate(counts) if c > 0}
     model.fit(Xtr, ytr, validation_data=(X[va], yi[va]), epochs=args.epochs,
-              batch_size=args.batch, shuffle=True, callbacks=callbacks, verbose=2)
+              batch_size=args.batch, shuffle=True, callbacks=callbacks, verbose=2, class_weight=class_weight)
 
     # Honest evaluation on data the model has never seen.
     probs = model.predict(X[te], verbose=0)
