@@ -30,6 +30,7 @@ recordings, so it had never seen those signers.
 | Webcam signers only (ASL Citizen's own test signers) | 342 | 88.0 % |
 | Phone-video signers only | 658 | 89.5 % |
 | Answers with confidence ≥ 75 % (the app's default threshold; 93 % of answers) | 930 | 91.8 % |
+| Final model, random 15 % test split (people also seen in training, so optimistic; the app shows this figure) | 659 | 88.8 % |
 
 Per sign on the held-out **webcam** signers (recall):
 1.00 BANK, GOODBYE, HELLO, PAIN, PLEASE, SICK, SORRY, WAIT, WATER, YES ·
