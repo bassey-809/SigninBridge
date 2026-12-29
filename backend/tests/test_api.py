@@ -91,3 +91,65 @@ def test_corrections_flow_and_promote(client):
     assert client.post(f"/api/corrections/{cid}/promote").status_code == 409
     assert client.get("/api/dataset/summary").json()["labels"] == {"NO": 1}
     assert client.delete(f"/api/corrections/{cid}").status_code == 204
+
+
+# ------------------------------------------------------------- signs -> English
+class FakeSentences:
+    def __init__(self, fail=False):
+        self.fail, self.calls = fail, []
+
+    def build(self, glosses):
+        from app.sentence import SentenceError
+        self.calls.append(glosses)
+        if self.fail:
+            raise SentenceError("boom")
+        return "Where is the pain?"
+
+
+def test_sentence_unavailable_without_service(tmp_path):
+    c = TestClient(create_app(data_dir=tmp_path, admin_token=None, sentence_service=None))
+    assert c.get("/api/health").json()["aiSentences"] is False
+    assert c.post("/api/sentence", json={"glosses": ["PAIN", "WHERE"]}).status_code == 503
+
+
+def test_sentence_uses_service_and_validates(tmp_path):
+    fake = FakeSentences()
+    c = TestClient(create_app(data_dir=tmp_path, admin_token=None, sentence_service=fake))
+    assert c.get("/api/health").json()["aiSentences"] is True
+    r = c.post("/api/sentence", json={"glosses": ["PAIN", "WHERE"]})
+    assert r.status_code == 200 and r.json() == {"text": "Where is the pain?", "source": "ai"}
+    assert fake.calls == [["PAIN", "WHERE"]]
+    assert c.post("/api/sentence", json={"glosses": []}).status_code == 422
+    assert c.post("/api/sentence", json={"glosses": ["hello there"]}).status_code == 422
+
+
+def test_sentence_service_failure_is_502(tmp_path):
+    c = TestClient(create_app(data_dir=tmp_path, admin_token=None, sentence_service=FakeSentences(fail=True)))
+    assert c.post("/api/sentence", json={"glosses": ["HELP"]}).status_code == 502
+
+
+def test_claude_service_request_shape():
+    """The real SDK builds the request (no network: a mock transport answers)."""
+    import json
+    anthropic = pytest.importorskip("anthropic")
+    import httpx2
+    from app.sentence import ClaudeSentenceService, SentenceError
+
+    seen = {}
+
+    def handler(req):
+        seen["body"] = json.loads(req.content)
+        stop = seen.get("stop", "end_turn")
+        return httpx2.Response(200, json={
+            "id": "msg_1", "type": "message", "role": "assistant", "model": "claude-opus-5-6",
+            "content": [{"type": "text", "text": "Where is the pain?"}], "stop_reason": stop,
+            "stop_sequence": None, "usage": {"input_tokens": 10, "output_tokens": 5}})
+
+    client = anthropic.Anthropic(api_key="test", http_client=httpx2.Client(transport=httpx2.MockTransport(handler)))
+    svc = ClaudeSentenceService(client=client)
+    assert svc.build(["PAIN", "WHERE"]) == "Where is the pain?"
+    assert seen["body"]["messages"] == [{"role": "user", "content": "Signs: PAIN WHERE"}]
+    assert seen["body"]["fallbacks"] == "default"
+    seen["stop"] = "refusal"
+    with pytest.raises(SentenceError):
+        svc.build(["PAIN"])

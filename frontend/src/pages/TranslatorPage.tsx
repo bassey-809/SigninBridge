@@ -10,6 +10,7 @@ import { STARTER_VOCAB, UTTERANCE_IDLE_MS, glossToText } from '../config';
 import { useRecognizer, useSignRecognition } from '../hooks/useRecognizer';
 import { api } from '../lib/api';
 import { planSigns } from '../lib/gloss';
+import { buildSentence, ruleSentence } from '../lib/sentence';
 import { stt, translator, tts } from '../lib/services';
 import { percent, uid } from '../lib/util';
 import type { Phrase, PhrasePack, PlayItem, Prediction, RecognisedSign, Settings, TranscriptEntry } from '../types';
@@ -20,10 +21,9 @@ interface Props {
   library: Record<string, number[][]>;
 }
 
-/** The sentence shown and spoken for a list of recognised signs. */
+/** The sentence shown for a list of recognised signs, from the offline grammar rules (instant). */
 export function signsToText(signs: RecognisedSign[]): string {
-  const text = signs.map((s) => glossToText(s.gloss)).join(' ');
-  return text.charAt(0).toUpperCase() + text.slice(1);
+  return ruleSentence(signs.map((s) => s.gloss));
 }
 
 /** Main screen: Deaf user's signing on the left, avatar on the right, conversation underneath. */
@@ -53,15 +53,24 @@ export default function TranslatorPage({ settings, packs, library }: Props) {
     else setPending((p) => [...p.slice(-2), sign]);   // ask before speaking
   };
 
-  const recognition = useSignRecognition(model.recognizer, handlePrediction);
+  const recognition = useSignRecognition(model.recognizer, handlePrediction, settings.continuous);
+
+  /** Show the rule-based sentence at once; if AI sentences are on, replace it with Claude's wording when it arrives. */
+  const writeSentence = useCallback(async (id: string, signs: RecognisedSign[], speak: boolean) => {
+    const glosses = signs.map((s) => s.gloss);
+    const sentence = await buildSentence(glosses, settings.aiSentences);
+    setTranscript((t) => t.map((e) => (e.id === id ? { ...e, text: sentence.text, source: sentence.source } : e)));
+    if (speak && settings.speak) tts.speak(sentence.text, settings.rate);
+  }, [settings.aiSentences, settings.speak, settings.rate]);
 
   const commitUtterance = useCallback((signs: RecognisedSign[]) => {
     if (signs.length === 0) return;
-    const text = signsToText(signs);
-    setTranscript((t) => [...t, { id: uid(), side: 'signer', text, time: Date.now(), signs }]);
-    if (settings.speak) tts.speak(text, settings.rate);
+    const id = uid();
+    const glosses = signs.map((s) => s.gloss);
+    setTranscript((t) => [...t, { id, side: 'signer', text: ruleSentence(glosses), time: Date.now(), signs, gloss: glosses, source: 'rules' }]);
     setUtterance([]);
-  }, [settings.speak, settings.rate]);
+    void writeSentence(id, signs, true);
+  }, [writeSentence]);
 
   // When the signer pauses, finish the sentence (unless a confirmation is still open).
   useEffect(() => {
@@ -81,7 +90,8 @@ export default function TranslatorPage({ settings, packs, library }: Props) {
       sendCorrection(s, glosses[i]);
       return { ...s, gloss: glosses[i], corrected: true };
     });
-    setTranscript((t) => t.map((e) => (e.id === entry.id ? { ...e, signs, text: signsToText(signs) } : e)));
+    setTranscript((t) => t.map((e) => (e.id === entry.id ? { ...e, signs, gloss: signs.map((s) => s.gloss), text: signsToText(signs), source: 'rules' } : e)));
+    void writeSentence(entry.id, signs, false);
     setFixing(null);
   };
 

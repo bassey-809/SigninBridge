@@ -18,13 +18,20 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from .config import cors_origins, default_admin_token, default_data_dir
 from .routes import router
+from .sentence import SentenceService, default_sentence_service
 from .storage import Store
 
 log = logging.getLogger("signbridge")
 
 
-def create_app(data_dir: Optional[Path | str] = None, admin_token: Optional[str] = None) -> FastAPI:
+_DEFAULT = object()
+
+
+def create_app(data_dir: Optional[Path | str] = None, admin_token: Optional[str] = None,
+               sentence_service: "Optional[SentenceService] | object" = _DEFAULT) -> FastAPI:
     app = FastAPI(title="SignBridge AI backend", version="0.1.0")
+    # Optional: turns recognised signs into English with Claude (needs ANTHROPIC_API_KEY). None = unavailable.
+    app.state.sentence = default_sentence_service() if sentence_service is _DEFAULT else sentence_service
     app.state.store = Store(data_dir or default_data_dir())
     app.state.admin_token = admin_token if admin_token is not None else default_admin_token()
     if not app.state.admin_token:

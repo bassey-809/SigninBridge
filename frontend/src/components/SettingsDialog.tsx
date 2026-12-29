@@ -39,6 +39,16 @@ export function SettingsDialog({ open, settings, onChange, onClose }: Props) {
 
         <label className="flex items-center gap-3 text-lg"><input type="checkbox" className="h-6 w-6" checked={settings.overlay} onChange={(e) => onChange({ overlay: e.target.checked })} /> Show landmarks on the camera picture</label>
 
+        <label className="flex items-start gap-3 text-lg"><input type="checkbox" className="mt-1 h-6 w-6" checked={settings.continuous} onChange={(e) => onChange({ continuous: e.target.checked })} /> <span>Continuous signing: read several signs in a row without lowering my hands between them. Turn off if you prefer to lower your hands after every sign.</span></label>
+
+        <fieldset className="rounded-xl border border-slate-500 p-3">
+          <legend className="px-2 text-lg font-semibold">AI sentences</legend>
+          <label className="flex items-start gap-3 text-lg">
+            <input type="checkbox" className="mt-1 h-6 w-6" checked={settings.aiSentences} onChange={(e) => onChange({ aiSentences: e.target.checked })} />
+            <span>Ask the project’s server to turn my signs into natural English with AI (Claude). Only the sign words are sent (for example “PAIN WHERE”), never video or names. If the server has no AI set up, the app’s built-in grammar rules are used. Off by default.</span>
+          </label>
+        </fieldset>
+
         <fieldset className="rounded-xl border border-slate-500 p-3">
           <legend className="px-2 text-lg font-semibold">Help improve recognition</legend>
           <label className="flex items-start gap-3 text-lg">

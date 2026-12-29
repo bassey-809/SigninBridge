@@ -72,3 +72,17 @@ class CorrectionIn(BaseModel):
     @classmethod
     def _frames(cls, v: Optional[Frames]) -> Optional[Frames]:
         return None if v is None else check_frames(v)
+
+
+class SentenceIn(BaseModel):
+    """Recognised signs to turn into one English sentence. Gloss words only, no other data."""
+    glosses: list[str] = Field(min_length=1, max_length=20)
+
+    @field_validator("glosses")
+    @classmethod
+    def _glosses(cls, v: list[str]) -> list[str]:
+        import re
+        for g in v:
+            if not re.fullmatch(GLOSS_PATTERN, g):
+                raise ValueError(f"not a gloss word: {g!r}")
+        return v

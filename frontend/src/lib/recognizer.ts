@@ -54,6 +54,18 @@ export class SignRecognizer {
 
   get ready(): boolean { return this.model !== null; }
 
+  /** Class probabilities (label order) for many sequences at once, used by continuous signing. */
+  predictBatch(sequences: number[][][]): number[][] {
+    if (!this.model) throw new Error('Model not loaded');
+    const model = this.model, n = this.meta!.labels.length, out: number[][] = [];
+    for (let i = 0; i < sequences.length; i += 256) {
+      const chunk = sequences.slice(i, i + 256);
+      const flat = tf.tidy(() => (model.predict(tf.tensor3d(chunk)) as tf.Tensor).dataSync() as Float32Array);
+      for (let j = 0; j < chunk.length; j++) out.push(Array.from(flat.subarray(j * n, (j + 1) * n)));
+    }
+    return out;
+  }
+
   /** @param sequence SEQ_LEN x FEATURE_DIM. Returns the top 3 guesses, best first. */
   predict(sequence: number[][]): Prediction[] {
     if (!this.model || !this.meta) throw new Error('Model not loaded');

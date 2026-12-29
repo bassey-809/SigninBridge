@@ -23,7 +23,7 @@ export function Transcript({ entries, onReplay, onFix }: Props) {
           <article key={e.id} className={`max-w-[92%] rounded-2xl p-4 ${signer ? 'self-start bg-sky-200 text-slate-950' : 'self-end bg-yellow-200 text-slate-950'}`}>
             <p className="text-base font-bold uppercase tracking-wide">{signer ? 'Deaf user (signed)' : 'Hearing person'}</p>
             <p className="text-3xl font-bold leading-snug">{e.text}</p>
-            {e.gloss && <p className="mt-1 text-lg font-semibold">Gloss: {e.gloss.join(' ')}</p>}
+            {e.gloss && <p className="mt-1 text-lg font-semibold">{signer ? 'Signs' : 'Gloss'}: {e.gloss.join(' ')}{signer && e.source === 'ai' ? ' · worded by AI' : ''}</p>}
             {lowest !== null && <p className="mt-1 text-base">Lowest confidence: {percent(lowest)}{e.signs?.some((s) => s.corrected) ? ' · corrected' : ''}</p>}
             <div className="mt-2 flex flex-wrap gap-2">
               <button className="btn-secondary !min-h-[2.5rem] !bg-white !text-slate-950" onClick={() => onReplay(e)}>↻ Replay sign{signer && e.signs && e.signs.length > 1 ? 's' : ''}</button>

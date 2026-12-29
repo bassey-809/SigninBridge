@@ -17,6 +17,8 @@ Version 1 runs in a desktop browser (Chrome or Edge recommended) with a webcam. 
 | Data-collection tool | Complete. Records labelled landmark sequences. |
 | Training pipeline (Keras → TensorFlow.js) | Complete. A model trained on public Kaggle data is included (see below); retrain to add signs. |
 | Live recognition, confidence score, confirm-before-speak, text-to-speech | Complete. The included model recognises 23 signs; "Testing tools" also simulate recognitions. |
+| Continuous signing | Several signs in a row without lowering the hands are split and read in order (Settings → Continuous signing, on by default). |
+| Signs → English sentence | Offline grammar rules (PAIN WHERE → "Where is the pain?"); optional AI wording with Claude through the backend (Settings → AI sentences, needs an API key on the server). |
 | English → gloss | Rule-based, complete for the starter phrases; LLM translator is an interface only. |
 | Avatar | **2D skeleton avatar** that replays *your own recorded signs*. It is not a 3D character (see section 9). |
 | Phrase packs, corrections with consent, admin page | Complete (needs the backend). |
@@ -25,7 +27,8 @@ Honest limits:
 
 - **The included model recognises 23 of the 25 starter signs** (EMERGENCY and ACCOUNT are fingerspelled). It was trained on public datasets (Google ASL Signs, ASL Citizen, WLASL on Kaggle) and scored 89% on 15 signers it never saw; live webcam accuracy is not yet measured. Details and how to add signs: `docs/MODEL_KAGGLE_ASL.md`.
 - **No sign motion library is included.** I cannot invent correct sign movements. Until you record signs (Collect page → "Use as the avatar animation"), the avatar shows a large caption card for each sign and fingerspells names letter by letter (letters also need recording to animate).
-- **The recogniser handles isolated signs**, not continuous signing or full sentences. Several signs in a row are joined into a short English sentence. It is not full ASL grammar.
+- **Continuous signing is new and measured only on stitched recordings.** On sentences built from held-out recordings with no pause between signs, 75% of words come out right (41.5% before) and 50% of whole sentences (21.8% before). Real continuous signing has co-articulation, so live accuracy will be lower. Details: `docs/CONTINUOUS_AND_SENTENCES.md`.
+- **Signs → English is not full ASL grammar.** The offline rules cover the hospital/bank vocabulary; the optional AI wording handles more combinations but can still misread meaning, so the signs are always shown under the sentence.
 - **Gloss rules and phrase-pack glosses are a prototype simplification.** They must be reviewed by a fluent signer or certified interpreter before real use.
 - **Not tested on real hardware by the author of this package.** Logic tests were run (section 8); the browser parts (camera, MediaPipe, TensorFlow.js, speech) and the FastAPI server were not run, because no browser, FastAPI or TensorFlow was available when it was generated. Use the manual checklist in `docs/TEST_CHECKLIST.md` and expect to fix small version-related issues.
 - **Do not use it as the only means of communication in a medical or financial situation.**
@@ -82,6 +85,11 @@ uvicorn app.main:app --reload --port 8000
 ```
 API docs: http://localhost:8000/docs. Data is stored as JSON in `backend/data/`.
 Optional: `SIGNBRIDGE_ADMIN_TOKEN=yourtoken` protects admin/write endpoints (the Admin page has a token box).
+Optional, AI sentences: give the backend Anthropic credentials before starting it, then tick Settings → AI sentences:
+```bash
+ant auth login   # or set ANTHROPIC_API_KEY, ant CLI: https://platform.claude.com/docs/en/cli-sdks-libraries/cli/quickstart
+```
+Without credentials the app uses its offline grammar rules (`/api/health` shows `"aiSentences": false`). Model: `claude-opus-5-6` (change with `SIGNBRIDGE_LLM_MODEL`); it needs an organization with 30-day data retention, so under zero data retention set `SIGNBRIDGE_LLM_MODEL=claude-opus-5-5`.
 
 **Terminal 2: frontend**
 ```bash
@@ -208,6 +216,7 @@ The brief left this open, so **ASL is assumed**. Nothing in the code is ASL-spec
 - No conversation text, name, IP address or user id is stored. The transcript lives in memory and disappears when the page closes.
 - **Caveat:** in Chrome and Edge the *browser's* speech recognition (microphone button) sends audio to the browser vendor's servers. Typing avoids this. Speech synthesis (reading aloud) is local. MediaPipe model files and WASM are downloaded from Google/jsDelivr unless you run `npm run fetch-assets`.
 - Corrections can be wrong; the Admin page lets you review them before adding them to the training data.
+- **AI sentences** (off by default): when ticked, the recognised sign words (e.g. `PAIN WHERE`) are sent to the backend, which sends them to Anthropic's Claude API to word the sentence. No video, landmarks, names or conversation history are sent. Leave it off, or run the backend without an API key, to keep everything on the machine.
 
 ---
 
@@ -216,7 +225,7 @@ The brief left this open, so **ASL is assumed**. Nothing in the code is ASL-spec
 ```
 signbridge-ai/
 ├─ README.md
-├─ docs/                 HOW_IT_WORKS.md (presentation), TEST_CHECKLIST.md
+├─ docs/                 HOW_IT_WORKS.md (presentation), TEST_CHECKLIST.md, MODEL_KAGGLE_ASL.md, CONTINUOUS_AND_SENTENCES.md
 ├─ frontend/             React + TS + Vite + Tailwind
 │  └─ src/
 │     ├─ config.ts       constants, vocabulary (keep in sync with training/config.py)

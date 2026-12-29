@@ -33,7 +33,9 @@ export interface CorrectionSummary {
 export interface SampleIn { label: string; frames: number[][]; signer?: string; session?: string; language?: string }
 
 export const api = {
-  health: () => req<{ status: string; adminProtected: boolean }>('/api/health'),
+  health: () => req<{ status: string; adminProtected: boolean; aiSentences?: boolean }>('/api/health'),
+  /** Gloss words -> one English sentence (Claude on the server). 503 when the server has no API key. */
+  sentence: (glosses: string[]) => req<{ text: string; source: 'ai' }>('/api/sentence', json('POST', { glosses })),
   getPacks: () => req<PhrasePack[]>('/api/phrase-packs'),
   putPack: (p: PhrasePack) => req<PhrasePack>(`/api/phrase-packs/${p.id}`, json('PUT', p)),
   deletePack: (id: string) => req<void>(`/api/phrase-packs/${id}`, json('DELETE')),

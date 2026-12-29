@@ -27,6 +27,8 @@ export const ACTIVE_WRIST_Y_MAX = 1.6;
 /** Frames without raised hands that end a sign (~0.3 s at 30 fps). */
 export const END_GAP_FRAMES = 10;
 export const MAX_SIGN_FRAMES = 120;
+/** Continuous signing: longest run read at once (10 s at 30 fps) before it is decoded into signs. */
+export const CONTINUOUS_MAX_FRAMES = 300;
 export const MIN_SIGN_FRAMES = 6;
 /** Data collection: seconds to record each attempt and countdown before it. */
 export const RECORD_MS = 3000;
@@ -48,7 +50,7 @@ export const MEDIAPIPE = {
 };
 
 // ---- Behaviour --------------------------------------------------------------------------------
-export const DEFAULT_SETTINGS = { threshold: 0.75, speak: true, rate: 1, consent: false, overlay: true };
+export const DEFAULT_SETTINGS = { threshold: 0.75, speak: true, rate: 1, consent: false, overlay: true, continuous: true, aiSentences: false };
 /** After the last recognised sign, wait this long before the sentence is committed and spoken. */
 export const UTTERANCE_IDLE_MS = 1500;
 export const SIGN_MS = 1400;     // avatar: duration of one recorded sign

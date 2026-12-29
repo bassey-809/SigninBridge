@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ModelMissingError, SignRecognizer, type ModelMeta } from '../lib/recognizer';
+import { ModelMissingError, SignRecognizer, topK, type ModelMeta } from '../lib/recognizer';
+import { decodeContinuous } from '../lib/continuous';
+import { CONTINUOUS_MAX_FRAMES, END_GAP_FRAMES, MAX_SIGN_FRAMES } from '../config';
 import { SignSegmenter } from '../lib/segmenter';
 import { framesToSequence } from '../lib/features';
 import type { FeatureFrame, Prediction } from '../types';
@@ -31,13 +33,23 @@ export function useRecognizer() {
 
 /**
  * Glue between the frame stream and the classifier:
- * frames -> segmenter (finds where a sign starts/ends) -> trim + resample -> model -> onPrediction.
+ * frames -> segmenter (finds where the hands go up and come down) -> model -> onPrediction.
+ *
+ * continuous=true: one run of hands-up frames may hold several signs made without a pause
+ * (HELLO NAME WHAT); lib/continuous.ts splits it and onPrediction is called once per sign, in order.
+ * continuous=false: every run is one sign (the signer drops the hands between signs).
  */
 export function useSignRecognition(
   recognizer: SignRecognizer | null,
   onPrediction: (predictions: Prediction[], sequence: number[][], ms: number) => void,
+  continuous = true,
 ) {
-  const segmenter = useRef(new SignSegmenter());
+  const segmenter = useRef(new SignSegmenter(END_GAP_FRAMES, continuous ? CONTINUOUS_MAX_FRAMES : MAX_SIGN_FRAMES));
+  useEffect(() => {
+    segmenter.current = new SignSegmenter(END_GAP_FRAMES, continuous ? CONTINUOUS_MAX_FRAMES : MAX_SIGN_FRAMES);
+  }, [continuous]);
+  const continuousRef = useRef(continuous);
+  continuousRef.current = continuous;
   const [signing, setSigning] = useState(false);
   const recRef = useRef(recognizer);
   recRef.current = recognizer;
@@ -49,9 +61,16 @@ export function useSignRecognition(
     setSigning(segmenter.current.isActive);
     const rec = recRef.current;
     if (!segment || !rec) return;
+    const t0 = performance.now();
+    if (continuousRef.current && rec.meta) {
+      const labels = rec.meta.labels;
+      const signs = decodeContinuous(segment, (seqs) => rec.predictBatch(seqs));
+      const ms = performance.now() - t0;
+      for (const s of signs) cbRef.current(topK(s.probs, labels, 3), s.sequence, ms);
+      return;
+    }
     const sequence = framesToSequence(segment);
     if (!sequence) return; // too short to be a sign
-    const t0 = performance.now();
     const predictions = rec.predict(sequence);
     cbRef.current(predictions, sequence, performance.now() - t0);
   }, []);

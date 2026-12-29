@@ -41,6 +41,8 @@ export interface TranscriptEntry {
   gloss?: string[];
   signs?: RecognisedSign[];
   items?: PlayItem[];
+  /** How a signed entry's English was made: offline grammar rules, or Claude (AI sentences setting). */
+  source?: 'rules' | 'ai';
 }
 
 export interface Settings {
@@ -49,4 +51,6 @@ export interface Settings {
   rate: number;        // speech rate
   consent: boolean;    // allow anonymous corrections to be sent to the backend for retraining
   overlay: boolean;    // draw landmarks over the webcam image
+  continuous: boolean;  // read several signs made without a pause (no need to drop the hands between signs)
+  aiSentences: boolean; // ask the server's AI (Claude) to word signed sentences; sends gloss words only
 }

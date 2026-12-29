@@ -12,7 +12,8 @@ from fastapi import APIRouter, Depends, Header, HTTPException, Request
 from fastapi import Path as PathParam
 
 from .config import GLOSS_PATTERN, ID_PATTERN
-from .models import CorrectionIn, PhrasePack, SampleIn, SignIn
+from .models import CorrectionIn, PhrasePack, SampleIn, SentenceIn, SignIn
+from .sentence import SentenceError
 from .storage import Store
 
 router = APIRouter()
@@ -36,7 +37,21 @@ HexId = PathParam(pattern=r"^[0-9a-f]{32}$")
 
 @router.get("/health")
 def health(request: Request):
-    return {"status": "ok", "adminProtected": bool(request.app.state.admin_token)}
+    return {"status": "ok", "adminProtected": bool(request.app.state.admin_token),
+            "aiSentences": request.app.state.sentence is not None}
+
+
+# ------------------------------------------------------------- signs -> English
+@router.post("/sentence")
+def make_sentence(body: SentenceIn, request: Request):
+    """Recognised gloss words -> one English sentence (Claude). 503 = not configured; the app then uses its own rules."""
+    service = request.app.state.sentence
+    if service is None:
+        raise HTTPException(status_code=503, detail="AI sentences are not configured on this server")
+    try:
+        return {"text": service.build(body.glosses), "source": "ai"}
+    except SentenceError as e:
+        raise HTTPException(status_code=502, detail=str(e)) from e
 
 
 # ---------------------------------------------------------------- phrase packs

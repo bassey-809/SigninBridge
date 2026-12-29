@@ -9,7 +9,7 @@ import type { FeatureFrame } from '../types';
 
 interface Props { backendOnline: boolean; refresh: () => void }
 
-const newSession = () => `s-${new Date().toISOString().slice(0, 16).replace(/[-:T]/g, '')}`;
+const newSession = () => `s-${new Date().toISOString().slice(0, 16).replace(/\D/g, '')}`;
 
 /**
  * Phase 3: data-collection tool. Pick a sign, press "Record", and perform it N times.
