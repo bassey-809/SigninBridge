@@ -1,4 +1,3 @@
-<<<<<<< HEAD
 # SignBridge AI
 
 A two-way sign language translator prototype for hospitals and banks, built for a university System Analysis project.
@@ -16,15 +15,15 @@ Version 1 runs in a desktop browser (Chrome or Edge recommended) with a webcam. 
 |---|---|
 | Webcam, hand/body/face landmarks, overlay, "signing detected", framing and lighting guide | Complete. Uses MediaPipe in the browser. |
 | Data-collection tool | Complete. Records labelled landmark sequences. |
-| Training pipeline (Keras → TensorFlow.js) | Complete. **You must record the data and run it.** |
-| Live recognition, confidence score, confirm-before-speak, text-to-speech | Complete once a model is exported. Before that, "Testing tools" simulate recognitions. |
+| Training pipeline (Keras → TensorFlow.js) | Complete. A model trained on public Kaggle data is included (see below); retrain to add signs. |
+| Live recognition, confidence score, confirm-before-speak, text-to-speech | Complete. The included model recognises 23 signs; "Testing tools" also simulate recognitions. |
 | English → gloss | Rule-based, complete for the starter phrases; LLM translator is an interface only. |
 | Avatar | **2D skeleton avatar** that replays *your own recorded signs*. It is not a 3D character (see section 9). |
 | Phrase packs, corrections with consent, admin page | Complete (needs the backend). |
 
 Honest limits:
 
-- **No trained model is included.** Real accuracy depends entirely on the data you record. Section 5 says how much and what kind.
+- **The included model recognises 23 of the 25 starter signs** (EMERGENCY and ACCOUNT are fingerspelled). It was trained on public datasets (Google ASL Signs, ASL Citizen, WLASL on Kaggle) and scored 89% on 15 signers it never saw; live webcam accuracy is not yet measured. Details and how to add signs: `docs/MODEL_KAGGLE_ASL.md`.
 - **No sign motion library is included.** I cannot invent correct sign movements. Until you record signs (Collect page → "Use as the avatar animation"), the avatar shows a large caption card for each sign and fingerspells names letter by letter (letters also need recording to animate).
 - **The recogniser handles isolated signs**, not continuous signing or full sentences. Several signs in a row are joined into a short English sentence. It is not full ASL grammar.
 - **Gloss rules and phrase-pack glosses are a prototype simplification.** They must be reviewed by a fluent signer or certified interpreter before real use.
@@ -237,12 +236,8 @@ signbridge-ai/
 | "Loading detectors…" never finishes | Check internet (CDN) or use `npm run fetch-assets`. Open the browser console for the error. |
 | Very slow / low fps | Close other tabs, use Chrome, ensure hardware acceleration is on. GPU delegate falls back to CPU automatically. |
 | Hands not detected | More light in front of you, plain background, hands inside the picture. |
-| "No trained model" | Expected until you train (section 6). |
+| "No trained model" | The model files in `frontend/public/models/signbridge/` are missing; pull them again or retrain (section 6). |
 | Model loads but recognises nothing correctly | Too little or too uniform data. Record more, from more sessions/people. |
 | Speech button disabled | Use Chrome or Edge. |
 | `pip install tensorflow==2.15.1` fails | You are on Python 3.12+. Use 3.10 or 3.11. |
 | Backend chip says "offline" | Start `uvicorn` on port 8000, or set `VITE_API_URL`. CORS allows `localhost:5173` by default (`SIGNBRIDGE_CORS` to change). |
-=======
-# SigninBridge
-Ai power system to help death and dumb people
->>>>>>> a6b7891f41a1d005c1a81acbfce00678f1819f15
