@@ -41,7 +41,7 @@ export interface TranscriptEntry {
   gloss?: string[];
   signs?: RecognisedSign[];
   items?: PlayItem[];
-  /** How a signed entry's English was made: offline grammar rules, or Claude (AI sentences setting). */
+  /** Signed entry: how its English was made. Staff entry: how its gloss was made. Rules, or the server's AI. */
   source?: 'rules' | 'ai';
 }
 

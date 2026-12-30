@@ -12,7 +12,7 @@ from fastapi import APIRouter, Depends, Header, HTTPException, Request
 from fastapi import Path as PathParam
 
 from .config import GLOSS_PATTERN, ID_PATTERN
-from .models import CorrectionIn, PhrasePack, SampleIn, SentenceIn, SignIn
+from .models import CorrectionIn, GlossIn, PhrasePack, SampleIn, SentenceIn, SignIn
 from .sentence import SentenceError
 from .config import sentence_rate_limit
 import time
@@ -62,7 +62,7 @@ def _check_rate(request: Request) -> None:
 
 @router.post("/sentence")
 def make_sentence(body: SentenceIn, request: Request):
-    """Recognised gloss words -> one English sentence (Claude). 503 = not configured; the app then uses its own rules."""
+    """Recognised gloss words -> one English sentence (Gemini or Claude). 503 = not configured; the app then uses its own rules."""
     service = request.app.state.sentence
     _check_rate(request)
     if service is None:
@@ -71,6 +71,21 @@ def make_sentence(body: SentenceIn, request: Request):
         return {"text": service.build(body.glosses), "source": "ai", "provider": getattr(service, "name", "AI")}
     except SentenceError as e:
         raise HTTPException(status_code=502, detail=str(e)) from e
+
+
+@router.post("/gloss")
+def make_gloss(body: GlossIn, request: Request):
+    """Staff English -> ASL gloss using only the signs the app has (unknown words are fingerspelled).
+    503 = not configured; the app then uses its own rules."""
+    service = request.app.state.sentence
+    _check_rate(request)
+    if service is None:
+        raise HTTPException(status_code=503, detail="AI translation is not configured on this server")
+    try:
+        tokens = service.gloss(body.text.strip(), body.motion, body.card)
+    except SentenceError as e:
+        raise HTTPException(status_code=502, detail=str(e)) from e
+    return {"tokens": tokens, "source": "ai", "provider": getattr(service, "name", "AI")}
 
 
 # ---------------------------------------------------------------- phrase packs

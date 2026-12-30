@@ -30,7 +30,7 @@ export function Transcript({ entries, onReplay, onFix }: Props) {
                 <p className="flex flex-wrap items-center gap-x-2 text-xs">
                   <span className="font-semibold uppercase tracking-wider text-ink">{signer ? 'Customer (signed)' : 'Staff'}</span>
                   <span className="text-muted">{clock(e.time)}</span>
-                  {signer && e.source === 'ai' && <span className="tag-neutral">AI-worded</span>}
+                  {e.source === 'ai' && <span className="tag-neutral">{signer ? 'AI-worded' : 'AI-translated'}</span>}
                   {e.signs?.some((s) => s.corrected) && <span className="tag-neutral">Corrected</span>}
                 </p>
                 <p className="mt-0.5 text-xl leading-snug">{e.text}</p>

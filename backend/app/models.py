@@ -86,3 +86,17 @@ class SentenceIn(BaseModel):
             if not re.fullmatch(GLOSS_PATTERN, g):
                 raise ValueError(f"not a gloss word: {g!r}")
         return v
+
+
+class GlossIn(BaseModel):
+    """A staff member's sentence to translate into sign gloss, and the signs the app can show."""
+    text: str = Field(min_length=1, max_length=500)
+    motion: list[str] = Field(default_factory=list, max_length=500)   # signs with recorded motion
+    card: list[str] = Field(default_factory=list, max_length=1000)    # other known signs (word cards)
+
+    @field_validator("motion", "card")
+    @classmethod
+    def _signs(cls, v: list[str]) -> list[str]:
+        import re
+        from .config import GLOSS_PATTERN
+        return [g for g in dict.fromkeys(v) if re.match(GLOSS_PATTERN, g) and not g.startswith("FS-")]

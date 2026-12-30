@@ -107,3 +107,22 @@ conversation never stops. Settings on the server:
 For Claude, the request asks for low effort (a short, simple task) and enables Anthropic's server-side fallback. If
 the model declines a request, the API retries it on a fallback model, and if that also fails the app
 uses the offline rules. The prompt tells the model to use only the meaning in the signs and add no facts.
+
+
+## Staff replies: English → signs with AI
+
+With **Settings → AI wording and translation** on and an AI key on the server, a staff reply is
+translated by `POST /api/gloss` (`backend/app/sentence.py`, `GLOSS_PROMPT`) instead of the built-in
+rules (`translateStaff` in `frontend/src/lib/gloss.ts`).
+
+- The browser sends the reply text and two lists: the signs the avatar performs with recorded motion,
+  and the other signs the app knows (shown as word cards). The AI must use only these, choosing a
+  listed sign with the same meaning for other words ("physician" → DOCTOR, "cash" → MONEY), and
+  marks names with `#` so they are fingerspelled.
+- The server checks the answer: any word that is not in the lists is fingerspelled, never shown as a
+  sign, so the avatar cannot perform an invented sign.
+- A reply that matches a phrase-pack phrase always uses the phrase's reviewed gloss, without the AI.
+- If the AI is off, unavailable, slow (8 s) or fails, the built-in rules are used. The conversation
+  marks AI translations with an "AI-translated" tag.
+- Privacy: the reply text goes to the AI provider. Staff should not type patient names or details.
+- The output has not been reviewed by a Deaf signer; treat it as a prototype.

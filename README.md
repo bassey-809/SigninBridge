@@ -205,7 +205,7 @@ Already run when this package was generated: the 22 frontend logic tests (with a
 - **Another 3D model.** Replace `frontend/public/avatar/avatar.glb` with any humanoid that has a Mixamo-style skeleton (see `docs/AVATAR.md`).
 - **More avatar signs.** Train a new sign, then rebuild the built-in sign library (`docs/AVATAR.md`), or record one on the Collect page and press "Use as the avatar animation".
 - **Cloud speech.** Implement `SpeechInput` / `SpeechOutput` (`lib/speech.ts`) and change `lib/services.ts`.
-- **LLM gloss.** Implement a server endpoint, use `LlmGlossTranslator` + `FallbackGlossTranslator` in `lib/services.ts`. Keep API keys on the server; note that text then leaves the device.
+- **AI translation of staff replies (built in).** With the AI setting on, `POST /api/gloss` asks Gemini or Claude to put the reply into ASL order using only the app's signs (see `docs/CONTINUOUS_AND_SENTENCES.md`, section "Staff replies").
 - **More signs.** Add them to `STARTER_VOCAB` in `frontend/src/config.ts` (the Collect page and UI pick them up), record data, retrain.
 - **Fully offline.** `npm run fetch-assets`, then `VITE_MEDIAPIPE_LOCAL=true` in `frontend/.env.local`.
 - **Phone version.** The same MediaPipe/TensorFlow.js code runs in mobile browsers; layout and performance need work.

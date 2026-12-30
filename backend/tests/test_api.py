@@ -263,3 +263,61 @@ def test_provider_choice(monkeypatch):
     assert sentence.default_sentence_service().name == "Gemini"
     monkeypatch.setenv("SIGNBRIDGE_LLM_PROVIDER", "off")
     assert sentence.default_sentence_service() is None
+
+
+# ------------------------------------------------------------- English -> sign gloss
+class FakeGloss(FakeSentences):
+    def gloss(self, text, motion, card):
+        from app.sentence import SentenceError
+        self.calls.append((text, motion, card))
+        if self.fail:
+            raise SentenceError("boom")
+        return [{"gloss": "PAIN", "known": True}, {"gloss": "WHERE", "known": True}]
+
+
+def test_parse_gloss_keeps_only_listed_signs():
+    from app.sentence import SentenceError, parse_gloss
+    motion, card = ["DOCTOR", "PAIN", "WHERE"], ["TAKE", "NOT"]
+    assert parse_gloss("DOCTOR, take #Ann PAIN WHERE?\nexplanation", motion, card) == [
+        {"gloss": "DOCTOR", "known": True}, {"gloss": "TAKE", "known": True},
+        {"gloss": "ANN", "known": False}, {"gloss": "PAIN", "known": True}, {"gloss": "WHERE", "known": True}]
+    # an invented sign is never shown as a sign: it is fingerspelled, letters and digits only
+    assert parse_gloss("SURGEON-X", motion, card) == [{"gloss": "SURGEONX", "known": False}]
+    # "#" forces fingerspelling even for a listed word
+    assert parse_gloss("#PAIN", motion, card) == [{"gloss": "PAIN", "known": False}]
+    assert len(parse_gloss(" ".join(["PAIN"] * 50), motion, card)) == 30
+    with pytest.raises(SentenceError):
+        parse_gloss("  \n ?! ", motion, card)
+
+
+def test_gloss_endpoint(tmp_path):
+    fake = FakeGloss()
+    c = TestClient(create_app(data_dir=tmp_path, admin_token=None, sentence_service=fake))
+    r = c.post("/api/gloss", json={"text": " Where does it hurt? ", "motion": ["PAIN", "WHERE", "PAIN", "FS-A", "bad word"],
+                                    "card": ["TAKE"]})
+    assert r.status_code == 200
+    assert r.json() == {"tokens": [{"gloss": "PAIN", "known": True}, {"gloss": "WHERE", "known": True}],
+                        "source": "ai", "provider": "AI"}
+    assert fake.calls == [("Where does it hurt?", ["PAIN", "WHERE"], ["TAKE"])]   # deduplicated, letters and bad names dropped
+    assert c.post("/api/gloss", json={"text": ""}).status_code == 422
+    assert c.post("/api/gloss", json={"text": "x" * 501}).status_code == 422
+    c2 = TestClient(create_app(data_dir=tmp_path, admin_token=None, sentence_service=FakeGloss(fail=True)))
+    assert c2.post("/api/gloss", json={"text": "hello"}).status_code == 502
+    c3 = TestClient(create_app(data_dir=tmp_path, admin_token=None, sentence_service=None))
+    assert c3.post("/api/gloss", json={"text": "hello"}).status_code == 503
+
+
+def test_gemini_gloss_request_and_answer():
+    import json
+    import httpx2
+    seen = {}
+
+    def handler(req):
+        seen["body"] = json.loads(req.content)
+        return httpx2.Response(200, json=_gemini_answer("PAIN WHERE"))
+
+    tokens = _gemini(handler).gloss("Where does it hurt?", ["PAIN", "WHERE"], ["TAKE"])
+    assert tokens == [{"gloss": "PAIN", "known": True}, {"gloss": "WHERE", "known": True}]
+    user = seen["body"]["contents"][0]["parts"][0]["text"]
+    assert "MOTION: PAIN WHERE" in user and "CARD: TAKE" in user and user.endswith("Sentence: Where does it hurt?")
+    assert "signing avatar" in seen["body"]["systemInstruction"]["parts"][0]["text"]

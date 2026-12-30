@@ -1,6 +1,9 @@
-"""Turn recognised sign words (ASL gloss) into one natural English sentence with an AI model.
+"""AI wording in both directions, with Gemini or Claude:
 
-Only the gloss words are sent (e.g. ["PAIN", "WHERE"]); never video, landmarks or names.
+    build(glosses)       recognised sign words (ASL gloss) -> one natural English sentence
+    gloss(text, signs)   a staff member's English sentence -> ASL gloss, using only signs the app has
+
+Only words are sent (gloss words, or the staff member's typed/spoken sentence); never video or landmarks.
 Two providers are supported; the server uses whichever it has credentials for:
 
     Gemini (Google)   GEMINI_API_KEY or GOOGLE_API_KEY   free tier available from Google AI Studio
@@ -40,6 +43,26 @@ say it to the staff member. Rules:
 - Reply with the sentence only: no quotes, no explanation."""
 
 
+GLOSS_PROMPT = """You translate what hearing staff at a hospital or bank say into American Sign Language
+(ASL) gloss for a signing avatar that can only perform the signs it has.
+
+You get the English sentence and two lists of sign names:
+- MOTION: signs the avatar performs with real recorded motion. Prefer these.
+- CARD: other signs the app knows; each is shown as a word card.
+
+Rules:
+- Use ASL order: time words first, topic or object before the comment, question words (WHERE, WHAT,
+  WHO, WHEN, WHY, HOW) at the end. Drop words ASL does not sign (is, the, a, to, please, ...).
+- Use only sign names from the two lists, spelled exactly as listed. When a word is not listed, use a
+  listed sign with the same meaning (physician -> DOCTOR, ache -> PAIN, cash -> MONEY). If no listed
+  sign carries the meaning and the word matters, or it is a name, write it with # in front so the
+  avatar fingerspells it (#ANN). Leave out words that do not change the meaning.
+- Keep the full meaning, including negation (NOT), numbers and times. Do not add anything.
+- Reply with the gloss only, on one line, separated by spaces: no explanation."""
+
+MAX_GLOSS_TOKENS = 30
+
+
 class SentenceError(Exception):
     """The sentence could not be produced; the client should fall back to its own rules."""
 
@@ -48,6 +71,8 @@ class SentenceService(Protocol):
     name: str
 
     def build(self, glosses: list[str]) -> str: ...
+
+    def gloss(self, text: str, motion: list[str], card: list[str]) -> list[dict]: ...
 
 
 def _clean(text: Optional[str]) -> str:
@@ -60,6 +85,32 @@ def _clean(text: Optional[str]) -> str:
 
 def _user_message(glosses: list[str]) -> str:
     return "Signs: " + " ".join(glosses)
+
+
+def _gloss_message(text: str, motion: list[str], card: list[str]) -> str:
+    return f"MOTION: {' '.join(motion) or '(none)'}\nCARD: {' '.join(card) or '(none)'}\n\nSentence: {text}"
+
+
+def parse_gloss(reply: Optional[str], motion: list[str], card: list[str]) -> list[dict]:
+    """Model reply -> [{gloss, known}]. Only listed signs count as known; anything else is fingerspelled
+    (letters and digits only), so the avatar never shows an invented sign."""
+    import re
+    allowed = set(motion) | set(card)
+    line = next((ln for ln in (reply or "").splitlines() if ln.strip()), "")
+    tokens: list[dict] = []
+    for raw in line.replace(",", " ").split():
+        word = raw.strip(".!?;:\"'()[]").upper()
+        spelled = word.startswith("#")
+        word = word.lstrip("#")
+        if not spelled and word in allowed:
+            tokens.append({"gloss": word, "known": True})
+            continue
+        letters = re.sub(r"[^A-Z0-9]", "", word)[:20]
+        if letters:
+            tokens.append({"gloss": letters, "known": False})
+    if not tokens:
+        raise SentenceError("Empty translation")
+    return tokens[:MAX_GLOSS_TOKENS]
 
 
 # --------------------------------------------------------------------------------------------- Claude
@@ -75,6 +126,12 @@ class ClaudeSentenceService:
         self.client = client or anthropic.Anthropic(timeout=20.0, max_retries=1)
 
     def build(self, glosses: list[str]) -> str:
+        return _clean(self._ask(SYSTEM_PROMPT, _user_message(glosses)))
+
+    def gloss(self, text: str, motion: list[str], card: list[str]) -> list[dict]:
+        return parse_gloss(self._ask(GLOSS_PROMPT, _gloss_message(text, motion, card)), motion, card)
+
+    def _ask(self, system: str, user: str) -> str:
         a = self._anthropic
         try:
             response = self.client.beta.messages.create(
@@ -83,8 +140,8 @@ class ClaudeSentenceService:
                 betas=["server-side-fallback-2026-07-01"],
                 fallbacks="default",                 # if this model declines, the API retries on a fallback model
                 output_config={"effort": "low"},     # a short, simple task: low effort keeps it fast and cheap
-                system=SYSTEM_PROMPT,
-                messages=[{"role": "user", "content": _user_message(glosses)}],
+                system=system,
+                messages=[{"role": "user", "content": user}],
             )
         except a.AuthenticationError as e:
             raise SentenceError("The server's Anthropic credentials are invalid") from e
@@ -96,8 +153,8 @@ class ClaudeSentenceService:
             raise SentenceError("Could not reach the Claude API") from e
 
         if response.stop_reason in ("refusal", "max_tokens"):
-            raise SentenceError(f"No sentence (stop reason: {response.stop_reason})")
-        return _clean("".join(b.text for b in response.content if b.type == "text"))
+            raise SentenceError(f"No answer (stop reason: {response.stop_reason})")
+        return "".join(b.text for b in response.content if b.type == "text")
 
 
 # --------------------------------------------------------------------------------------------- Gemini
@@ -125,21 +182,27 @@ class GeminiSentenceService:
         pick = sorted(stable or names)[-1] if (stable or names) else None
         return pick.removeprefix("models/") if pick else None
 
-    def _generate(self, glosses: list[str]):
+    def _generate(self, system: str, user: str):
         return self.client.models.generate_content(
             model=self.model,
-            contents=_user_message(glosses),
+            contents=user,
             config=self._types.GenerateContentConfig(
-                system_instruction=SYSTEM_PROMPT,
+                system_instruction=system,
                 max_output_tokens=1024,   # room for any internal reasoning plus a one-line answer
             ),
         )
 
     def build(self, glosses: list[str]) -> str:
+        return _clean(self._ask(SYSTEM_PROMPT, _user_message(glosses)))
+
+    def gloss(self, text: str, motion: list[str], card: list[str]) -> list[dict]:
+        return parse_gloss(self._ask(GLOSS_PROMPT, _gloss_message(text, motion, card)), motion, card)
+
+    def _ask(self, system: str, user: str) -> str:
         err = self._errors
         try:
             try:
-                response = self._generate(glosses)
+                response = self._generate(system, user)
             except err.ClientError as e:
                 if e.code != 404 or self._resolved:
                     raise
@@ -149,7 +212,7 @@ class GeminiSentenceService:
                     raise
                 log.warning("Gemini model %s not found; using %s", self.model, replacement)
                 self.model = replacement
-                response = self._generate(glosses)
+                response = self._generate(system, user)
         except err.ClientError as e:
             if e.code in (401, 403) or (e.code == 400 and "API key" in str(e)):
                 raise SentenceError("The server's Gemini API key is invalid") from e
@@ -170,7 +233,7 @@ class GeminiSentenceService:
             text = response.text
         except Exception:  # noqa: BLE001 - .text raises when no candidate has text
             text = None
-        return _clean(text)
+        return text or ""
 
 
 # --------------------------------------------------------------------------------------------- choice

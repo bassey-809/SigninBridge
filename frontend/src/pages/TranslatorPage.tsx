@@ -9,7 +9,7 @@ import { WebcamPanel } from '../components/WebcamPanel';
 import { STARTER_VOCAB, UTTERANCE_IDLE_MS, glossToText } from '../config';
 import { useRecognizer, useSignRecognition } from '../hooks/useRecognizer';
 import { api } from '../lib/api';
-import { planSigns } from '../lib/gloss';
+import { planSigns, translateStaff } from '../lib/gloss';
 import { buildSentence, ruleSentence } from '../lib/sentence';
 import { stt, translator, tts } from '../lib/services';
 import { percent, uid } from '../lib/util';
@@ -99,9 +99,9 @@ export default function TranslatorPage({ settings, packs, library }: Props) {
   const sendStaff = async (text: string) => {
     const clean = text.trim();
     if (!clean) return;
-    const tokens = await translator.translate(clean, allPhrases);
+    const { tokens, source } = await translateStaff(clean, allPhrases, library, settings.aiSentences, translator);
     const items = planSigns(tokens, library);
-    setTranscript((t) => [...t, { id: uid(), side: 'staff', text: clean, time: Date.now(), gloss: tokens.map((x) => x.gloss), items }]);
+    setTranscript((t) => [...t, { id: uid(), side: 'staff', text: clean, time: Date.now(), gloss: tokens.map((x) => x.gloss), items, source }]);
     setPlay({ key: Date.now(), items, text: clean });
   };
 

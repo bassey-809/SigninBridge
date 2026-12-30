@@ -6,13 +6,14 @@
  *   2. Otherwise: lowercase -> drop filler words -> map words to gloss -> apply word-order rules.
  *      Words we do not know (e.g. names) are flagged known:false so the avatar fingerspells them.
  *
- * It sits behind the GlossTranslator interface, so an LLM-based translator can replace it later
- * (see LlmGlossTranslator) without touching the UI.
+ * With the "Use AI" setting on, translateStaff() asks the server's AI (Gemini or Claude) instead, giving it
+ * the list of signs the app has, and falls back to these rules if the AI is unavailable.
  *
  * LIMITATION: these rules are a simplification written for a prototype; ASL/other sign languages
  * have their own grammar (facial grammar, spatial agreement...). Have a fluent signer review the output.
  */
 import { STARTER_VOCAB } from '../config';
+import { api } from './api';
 import type { GlossToken, Phrase, PlayItem } from '../types';
 
 export interface GlossTranslator {
@@ -130,27 +131,31 @@ export class RuleBasedGlossTranslator implements GlossTranslator {
   }
 }
 
-/**
- * Optional LLM translator (not wired to a service in this prototype).
- * Implement `endpoint` on your own server, keep API keys OFF the browser, and note that text then
- * leaves the device: tell users and avoid sending names or medical details.
- */
-export class LlmGlossTranslator implements GlossTranslator {
-  constructor(private endpoint: string) {}
-  async translate(text: string): Promise<GlossToken[]> {
-    const res = await fetch(this.endpoint, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text }) });
-    if (!res.ok) throw new Error(`Gloss service error ${res.status}`);
-    const data = (await res.json()) as { gloss: string[] };
-    return data.gloss.map((g) => ({ gloss: g.toUpperCase(), known: true }));
-  }
-}
+export interface StaffTranslation { tokens: GlossToken[]; source: 'rules' | 'ai' }
 
-/** Try the first translator; if it fails (offline, error) use the second. */
-export class FallbackGlossTranslator implements GlossTranslator {
-  constructor(private primary: GlossTranslator, private fallback: GlossTranslator) {}
-  async translate(text: string, phrases?: Phrase[]): Promise<GlossToken[]> {
-    try { return await this.primary.translate(text, phrases); } catch { return this.fallback.translate(text, phrases); }
+/**
+ * Staff English -> gloss for the avatar.
+ *  1. A sentence that exactly matches a phrase-pack phrase uses its reviewed gloss (never the AI).
+ *  2. With AI on, the server's AI translates into ASL order using ONLY the app's signs: those with
+ *     recorded motion first, then other known signs (word cards). Any other word comes back as
+ *     fingerspelling, so the avatar never performs an invented sign.
+ *  3. If the AI is off, unavailable or fails, the built-in rules are used.
+ * The staff member's sentence is sent to the server's AI provider (see Settings → AI).
+ */
+export async function translateStaff(text: string, phrases: Phrase[], library: Record<string, number[][]>, useAi: boolean,
+  rules: GlossTranslator = new RuleBasedGlossTranslator()): Promise<StaffTranslation> {
+  const curated = phrases.some((p) => normalise(p.text) === normalise(text));
+  if (useAi && !curated) {
+    const motion = Object.keys(library).filter((g) => !g.startsWith('FS-'));
+    const known = new Set<string>(LEXICON);
+    for (const p of phrases) p.gloss.split(/\s+/).forEach((x) => x && known.add(x));
+    const card = [...known].filter((x) => !library[x] && !x.startsWith('FS-'));
+    try {
+      const r = await api.gloss(text, motion, card);
+      if (r.tokens.length > 0) return { tokens: r.tokens, source: 'ai' };
+    } catch { /* not configured, offline or failed: fall back to the rules */ }
   }
+  return { tokens: await rules.translate(text, phrases), source: 'rules' };
 }
 
 /**

@@ -35,6 +35,9 @@ export interface SampleIn { label: string; frames: number[][]; signer?: string; 
 export const api = {
   health: () => req<{ status: string; adminProtected: boolean; aiSentences?: boolean; aiProvider?: string | null }>('/api/health'),
   /** Gloss words -> one English sentence (Gemini or Claude on the server). 503 when the server has no AI key. */
+  /** Staff English -> sign gloss using only the given signs (Gemini or Claude on the server). 503 when the server has no AI key. */
+  gloss: (text: string, motion: string[], card: string[]) =>
+    req<{ tokens: { gloss: string; known: boolean }[]; source: 'ai'; provider?: string }>('/api/gloss', json('POST', { text, motion, card })),
   sentence: (glosses: string[]) => req<{ text: string; source: 'ai'; provider?: string }>('/api/sentence', json('POST', { glosses })),
   getPacks: () => req<PhrasePack[]>('/api/phrase-packs'),
   putPack: (p: PhrasePack) => req<PhrasePack>(`/api/phrase-packs/${p.id}`, json('PUT', p)),

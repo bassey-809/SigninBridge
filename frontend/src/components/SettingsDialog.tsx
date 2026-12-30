@@ -80,9 +80,9 @@ export function SettingsDialog({ open, settings, server, onChange, onClose }: Pr
           </div>
         </Section>
 
-        <Section title="AI sentence wording">
-          <Toggle id="set-ai" checked={settings.aiSentences} onChange={(v) => onChange({ aiSentences: v })} title="Use AI to word sentences">
-            The server asks an AI model (Gemini or Claude) to turn recognised signs into natural English. Only the sign words are sent, for example “PAIN WHERE”, never video or names. Without AI, the built-in grammar rules are used.
+        <Section title="AI wording and translation">
+          <Toggle id="set-ai" checked={settings.aiSentences} onChange={(v) => onChange({ aiSentences: v })} title="Use AI for wording and translation">
+            The server asks an AI model (Gemini or Claude) to turn recognised signs into natural English, and to translate staff replies into sign order using only the signs the avatar knows. Sent: the sign words (for example “PAIN WHERE”) and the staff member’s reply text; never video. Do not type patient names or details you would not share with the AI provider. Without AI, the built-in rules are used.
           </Toggle>
           <p className={server.aiProvider ? 'notice-ok' : 'notice-info'}>
             {server.aiProvider
