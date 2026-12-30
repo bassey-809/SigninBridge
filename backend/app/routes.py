@@ -14,6 +14,9 @@ from fastapi import Path as PathParam
 from .config import GLOSS_PATTERN, ID_PATTERN
 from .models import CorrectionIn, PhrasePack, SampleIn, SentenceIn, SignIn
 from .sentence import SentenceError
+from .config import sentence_rate_limit
+import time
+from collections import defaultdict, deque
 from .storage import Store
 
 router = APIRouter()
@@ -42,10 +45,25 @@ def health(request: Request):
 
 
 # ------------------------------------------------------------- signs -> English
+_recent: dict[str, deque] = defaultdict(deque)
+
+
+def _check_rate(request: Request) -> None:
+    """The endpoint spends the server's API credit, so limit each visitor (per server instance)."""
+    ip = (request.headers.get("x-forwarded-for") or (request.client.host if request.client else "?")).split(",")[0].strip()
+    now, q = time.monotonic(), _recent[ip]
+    while q and now - q[0] > 60:
+        q.popleft()
+    if len(q) >= sentence_rate_limit():
+        raise HTTPException(status_code=429, detail="Too many sentence requests, wait a minute")
+    q.append(now)
+
+
 @router.post("/sentence")
 def make_sentence(body: SentenceIn, request: Request):
     """Recognised gloss words -> one English sentence (Claude). 503 = not configured; the app then uses its own rules."""
     service = request.app.state.sentence
+    _check_rate(request)
     if service is None:
         raise HTTPException(status_code=503, detail="AI sentences are not configured on this server")
     try:

@@ -153,3 +153,20 @@ def test_claude_service_request_shape():
     seen["stop"] = "refusal"
     with pytest.raises(SentenceError):
         svc.build(["PAIN"])
+
+
+def test_sentence_rate_limit(tmp_path, monkeypatch):
+    from app import routes
+    monkeypatch.setenv("SIGNBRIDGE_SENTENCE_RATE", "2")
+    routes._recent.clear()
+    c = TestClient(create_app(data_dir=tmp_path, admin_token=None, sentence_service=FakeSentences()))
+    codes = [c.post("/api/sentence", json={"glosses": ["HELP"]}).status_code for _ in range(3)]
+    assert codes == [200, 200, 429]
+    routes._recent.clear()
+
+
+def test_vercel_uses_tmp_data_dir(monkeypatch):
+    from app.config import default_data_dir
+    monkeypatch.delenv("SIGNBRIDGE_DATA", raising=False)
+    monkeypatch.setenv("VERCEL", "1")
+    assert str(default_data_dir()).startswith("/tmp/")
