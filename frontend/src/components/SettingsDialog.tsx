@@ -64,6 +64,12 @@ export function SettingsDialog({ open, settings, server, onChange, onClose }: Pr
           </Toggle>
         </Section>
 
+        <Section title="Avatar">
+          <Toggle id="set-avatar3d" checked={settings.avatar3d} onChange={(v) => onChange({ avatar3d: v })} title="Realistic 3D avatar">
+            Show staff replies on a 3D human. Turn off on slow computers to use the simple 2D figure.
+          </Toggle>
+        </Section>
+
         <Section title="Speech">
           <Toggle id="set-speak" checked={settings.speak} onChange={(v) => onChange({ speak: v })} title="Read translations aloud">
             Speak each signed sentence using the browser’s built-in voice.

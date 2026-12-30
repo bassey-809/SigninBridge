@@ -169,7 +169,7 @@ export default function TranslatorPage({ settings, packs, library }: Props) {
           </div>
         </WebcamPanel>
 
-        <AvatarPanel request={play} />
+        <AvatarPanel request={play} use3d={settings.avatar3d} />
       </div>
 
       {pending.length > 0 && (

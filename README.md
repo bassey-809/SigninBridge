@@ -20,13 +20,13 @@ Version 1 runs in a desktop browser (Chrome or Edge recommended) with a webcam. 
 | Continuous signing | Several signs in a row without lowering the hands are split and read in order (Settings → Continuous signing, on by default). |
 | Signs → English sentence | Offline grammar rules (PAIN WHERE → "Where is the pain?"); optional AI wording with Gemini or Claude through the backend (Settings → AI sentences, needs an API key on the server). |
 | English → gloss | Rule-based, complete for the starter phrases; LLM translator is an interface only. |
-| Avatar | **2D skeleton avatar** that replays *your own recorded signs*. It is not a 3D character (see section 9). |
+| Avatar | **Realistic 3D human** (public-domain MakeHuman model) that performs the 23 known signs from real signers' recorded motion; simple 2D figure as a fallback. Details: `docs/AVATAR.md`. |
 | Phrase packs, corrections with consent, admin page | Complete (needs the backend). |
 
 Honest limits:
 
 - **The included model recognises 23 of the 25 starter signs** (EMERGENCY and ACCOUNT are fingerspelled). It was trained on public datasets (Google ASL Signs, ASL Citizen, WLASL on Kaggle) and scored 89% on 15 signers it never saw; live webcam accuracy is not yet measured. Details and how to add signs: `docs/MODEL_KAGGLE_ASL.md`.
-- **No sign motion library is included.** I cannot invent correct sign movements. Until you record signs (Collect page → "Use as the avatar animation"), the avatar shows a large caption card for each sign and fingerspells names letter by letter (letters also need recording to animate).
+- **The avatar knows 23 signs, from real recordings.** Each is the most typical clean recording of that sign in the training data, checked by the recogniser (all 23 recognised correctly, 97–100%). Other words show a caption card or are fingerspelled letter by letter (letters have no motion yet). The tracking measures depth roughly, so some hand shapes look softer than a fluent signer's, and there is no facial grammar yet. A Deaf signer should review the motions before real use.
 - **Continuous signing is new and measured only on stitched recordings.** On sentences built from held-out recordings with no pause between signs, 75% of words come out right (41.5% before) and 50% of whole sentences (21.8% before). Real continuous signing has co-articulation, so live accuracy will be lower. Details: `docs/CONTINUOUS_AND_SENTENCES.md`.
 - **Signs → English is not full ASL grammar.** The offline rules cover the hospital/bank vocabulary; the optional AI wording handles more combinations but can still misread meaning, so the signs are always shown under the sentence.
 - **Gloss rules and phrase-pack glosses are a prototype simplification.** They must be reviewed by a fluent signer or certified interpreter before real use.
@@ -58,7 +58,7 @@ Why this stack (and what differs from the brief):
 
 - **MediaPipe Tasks Vision, three landmarkers instead of "Holistic".** Google's single Holistic model is not in the Tasks Vision web API, so the app runs the hand, pose and face landmarkers together. The face model runs every 3rd frame to save time.
 - **LSTM by default (GRU and Conv1D also available), not a transformer.** TensorFlow.js cannot load attention layers from the Keras format, so a transformer would break browser export. LSTM/GRU are well supported and plenty for 25 isolated signs.
-- **Placeholder avatar before 3D.** Behind a one-component interface (`AvatarCanvas`), so a React Three Fiber avatar can replace it.
+- **One motion format for every avatar.** The 3D human, the 2D figure, the recogniser and the sign library all use the same 180 landmark numbers per frame, so a recorded sign plays on either avatar unchanged.
 
 ---
 
@@ -109,7 +109,7 @@ The frontend works without the backend (built-in phrase packs); the top-right ch
 
 ### First checks (5 minutes)
 1. Press **Start camera**. Allow access. After a few seconds you should see yellow hand landmarks and a blue arm skeleton. The green "Signing detected" light turns on when you raise your hands to chest height.
-2. Type "Where is the pain?" and press Send: the avatar panel shows `PAIN` and `WHERE` captions and the gloss appears in the conversation.
+2. Type "Where is the pain?" and press **Sign it**: the avatar signs `PAIN` then `WHERE` and the gloss appears in the conversation.
 3. Open **Testing tools** and press "Simulate 92%": the text appears large and is spoken. "Simulate 55%" shows the confirm-before-speak card.
 
 ---
@@ -177,7 +177,7 @@ Confidence note: the percentage is the model's softmax probability. It is a usef
 | FR3 text + speech | `pages/TranslatorPage.tsx`, `lib/speech.ts` (`WebSpeechOutput`) |
 | FR4 mic or keyboard | `components/InputBar.tsx`, `lib/speech.ts` (`WebSpeechInput`) |
 | FR5 gloss | `lib/gloss.ts` (rules, phrase lookup, `GlossTranslator` interface) |
-| FR6 avatar + captions | `components/AvatarPanel.tsx`, `lib/avatarDraw.ts`, `planSigns` in `gloss.ts` |
+| FR6 avatar + captions | `components/AvatarPanel.tsx`, `components/Avatar3D.tsx`, `lib/retarget.ts`, `lib/avatarDraw.ts`, `planSigns` in `gloss.ts`, `public/signs/library.json` |
 | FR7 phrase packs | `components/PhrasePacks.tsx`, backend `seed.py`, Admin page |
 | FR8 replay + corrections with consent | `Transcript` replay/correct, `CorrectionDialog`, `/api/corrections` (rejects without consent) |
 | Confidence + confirm-before-speak | `components/ConfirmCard.tsx`, threshold in Settings (default 75%) |
@@ -202,7 +202,8 @@ Already run when this package was generated: the 22 frontend logic tests (with a
 
 ## 9. Extending it
 
-- **3D avatar.** Replace `AvatarCanvas` (props: one 180-number `frame`) with a React Three Fiber component and map landmarks to a rigged humanoid's bones. The sign library format and playback timing do not change.
+- **Another 3D model.** Replace `frontend/public/avatar/avatar.glb` with any humanoid that has a Mixamo-style skeleton (see `docs/AVATAR.md`).
+- **More avatar signs.** Train a new sign, then rebuild the built-in sign library (`docs/AVATAR.md`), or record one on the Collect page and press "Use as the avatar animation".
 - **Cloud speech.** Implement `SpeechInput` / `SpeechOutput` (`lib/speech.ts`) and change `lib/services.ts`.
 - **LLM gloss.** Implement a server endpoint, use `LlmGlossTranslator` + `FallbackGlossTranslator` in `lib/services.ts`. Keep API keys on the server; note that text then leaves the device.
 - **More signs.** Add them to `STARTER_VOCAB` in `frontend/src/config.ts` (the Collect page and UI pick them up), record data, retrain.
@@ -233,9 +234,9 @@ signbridge-ai/
 ├─ frontend/             React + TS + Vite + Tailwind
 │  └─ src/
 │     ├─ config.ts       constants, vocabulary (keep in sync with training/config.py)
-│     ├─ lib/            features, segmenter, vision, recognizer, gloss, speech, api, avatarDraw
+│     ├─ lib/            features, segmenter, vision, recognizer, gloss, speech, api, avatarDraw, retarget (3D avatar)
 │     ├─ hooks/          useWebcam, useVisionLoop, useRecognizer, useSettings
-│     ├─ components/     WebcamPanel, AvatarPanel, Transcript, InputBar, PhrasePacks, ConfirmCard ...
+│     ├─ components/     WebcamPanel, AvatarPanel, Avatar3D, Transcript, InputBar, PhrasePacks, ConfirmCard ...
 │     └─ pages/          TranslatorPage, CollectPage, AdminPage
 ├─ backend/              FastAPI (app/, tests/, data/)
 └─ training/             train.py, data.py, model.py, export.py, tests/

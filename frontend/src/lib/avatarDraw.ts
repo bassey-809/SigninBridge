@@ -1,9 +1,9 @@
 /**
- * Placeholder avatar renderer: draws an upper-body figure from one feature vector.
+ * Simple 2D avatar renderer: draws an upper-body figure from one feature vector.
  * The sign motion library stores recorded landmark sequences, so playing a sign = drawing its frames.
  *
- * UPGRADE PATH (3D): replace <AvatarCanvas frame={...}/> with a React Three Fiber component that takes
- * the same `frame` (180 numbers) or maps landmarks to a rigged humanoid's bones. Nothing else changes.
+ * The realistic 3D avatar (components/Avatar3D.tsx, lib/retarget.ts) plays the same frames; this 2D
+ * figure is the fallback when 3D is off or WebGL is unavailable.
  */
 import { BLOCKS } from '../config';
 import { REST_FRAME } from './features';

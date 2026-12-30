@@ -52,5 +52,6 @@ export interface Settings {
   consent: boolean;    // allow anonymous corrections to be sent to the backend for retraining
   overlay: boolean;    // draw landmarks over the webcam image
   continuous: boolean;  // read several signs made without a pause (no need to drop the hands between signs)
-  aiSentences: boolean; // ask the server's AI (Claude) to word signed sentences; sends gloss words only
+  aiSentences: boolean; // ask the server's AI (Gemini or Claude) to word signed sentences; sends gloss words only
+  avatar3d: boolean;    // realistic 3D avatar (falls back to the simple 2D figure without WebGL)
 }

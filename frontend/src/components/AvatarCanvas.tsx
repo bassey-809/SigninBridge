@@ -3,7 +3,7 @@ import { interpolateFrame } from '../lib/features';
 import { drawAvatar } from '../lib/avatarDraw';
 import { SIGN_MS } from '../config';
 
-/** Draws one frame of the placeholder avatar (null = idle pose). Swap this component for a 3D one later. */
+/** Draws one frame of the simple 2D avatar (null = idle pose); the fallback for the 3D avatar. */
 export function AvatarCanvas({ frame, label }: { frame: number[] | null; label: string }) {
   const ref = useRef<HTMLCanvasElement>(null);
   useEffect(() => {

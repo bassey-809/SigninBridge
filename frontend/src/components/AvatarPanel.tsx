@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { Component, Suspense, lazy, useEffect, useState, type ReactNode } from 'react';
 import { CARD_MS, LETTER_MS, SIGN_MS } from '../config';
 import { interpolateFrame } from '../lib/features';
 import type { PlayItem } from '../types';
@@ -6,16 +6,27 @@ import { AvatarCanvas } from './AvatarCanvas';
 
 export interface PlayRequest { key: number; items: PlayItem[]; text?: string }
 
+const Avatar3D = lazy(() => import('./Avatar3D'));
+
+/** If the 3D code itself fails to load (offline, old browser), show the 2D figure instead. */
+class Fallback extends Component<{ fallback: ReactNode; onError: () => void; children: ReactNode }, { failed: boolean }> {
+  state = { failed: false };
+  static getDerivedStateFromError() { return { failed: true }; }
+  componentDidCatch() { this.props.onError(); }
+  render() { return this.state.failed ? this.props.fallback : this.props.children; }
+}
+
 /**
  * Right-hand panel: plays a list of signs on the avatar with captions underneath.
  * A sign with recorded motion is animated; a sign without motion shows a big caption card;
  * fingerspelled letters appear one by one.
  */
-export function AvatarPanel({ request }: { request: PlayRequest | null }) {
+export function AvatarPanel({ request, use3d = true }: { request: PlayRequest | null; use3d?: boolean }) {
   const [frame, setFrame] = useState<number[] | null>(null);
   const [index, setIndex] = useState(-1);
   const [slow, setSlow] = useState(false);
   const [run, setRun] = useState(0); // bump to replay
+  const [failed3d, setFailed3d] = useState<string | null>(null);
 
   useEffect(() => {
     if (!request || request.items.length === 0) { setFrame(null); setIndex(-1); return; }
@@ -64,7 +75,13 @@ export function AvatarPanel({ request }: { request: PlayRequest | null }) {
 
       <div className="p-5">
         <div className="relative mx-auto max-w-md">
-          <AvatarCanvas frame={frame} label="Avatar performing the signs" />
+          {use3d && !failed3d ? (
+            <Fallback fallback={<AvatarCanvas frame={frame} label="Avatar performing the signs" />} onError={() => setFailed3d('The 3D avatar could not be loaded')}>
+              <Suspense fallback={<AvatarCanvas frame={frame} label="Avatar performing the signs" />}>
+                <Avatar3D frame={frame} label="Avatar performing the signs" onError={setFailed3d} />
+              </Suspense>
+            </Fallback>
+          ) : <AvatarCanvas frame={frame} label="Avatar performing the signs" />}
           {showCard && current && (
             <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 rounded bg-white/95 p-4 text-center">
               <p className={`${current.kind === 'letter' ? 'text-8xl' : 'text-5xl'} font-semibold text-brand`}>{current.caption}</p>
@@ -79,6 +96,7 @@ export function AvatarPanel({ request }: { request: PlayRequest | null }) {
             </p>
           )}
         </div>
+        {use3d && failed3d && <p className="hint mt-2 text-center">{failed3d}. Showing the simple avatar instead.</p>}
       </div>
 
       <div aria-live="polite" className="mt-auto min-h-[6rem] border-t border-line bg-canvas px-5 py-4">

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { SettingsDialog } from './components/SettingsDialog';
 import { useSettings } from './hooks/useSettings';
-import { api, loadLibrary } from './lib/api';
+import { api, loadBuiltInLibrary, loadLibrary } from './lib/api';
 import { DEFAULT_PACKS } from './lib/defaultPacks';
 import AdminPage from './pages/AdminPage';
 import CollectPage from './pages/CollectPage';
@@ -43,14 +43,16 @@ export default function App() {
 
   /** (Re)load phrase packs and the sign library. The app keeps working offline with the built-in packs. */
   const refresh = useCallback(async () => {
+    const builtIn = loadBuiltInLibrary();
     try {
       const health = await api.health();
       setServer({ online: true, aiProvider: health.aiSentences ? health.aiProvider ?? 'AI' : null });
       const [p, lib] = await Promise.all([api.getPacks().catch(() => null), loadLibrary()]);
       if (p && p.length > 0) setPacks(p);
-      setLibrary(lib);
+      setLibrary({ ...(await builtIn), ...lib });   // signs recorded on the server win
     } catch {
       setServer({ online: false, aiProvider: null });
+      setLibrary(await builtIn);
     }
   }, []);
   useEffect(() => { void refresh(); }, [refresh]);

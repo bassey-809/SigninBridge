@@ -50,7 +50,7 @@ export const MEDIAPIPE = {
 };
 
 // ---- Behaviour --------------------------------------------------------------------------------
-export const DEFAULT_SETTINGS = { threshold: 0.75, speak: true, rate: 1, consent: false, overlay: true, continuous: true, aiSentences: false };
+export const DEFAULT_SETTINGS = { threshold: 0.75, speak: true, rate: 1, consent: false, overlay: true, continuous: true, aiSentences: false, avatar3d: true };
 /** After the last recognised sign, wait this long before the sentence is committed and spoken. */
 export const UTTERANCE_IDLE_MS = 1500;
 export const SIGN_MS = 1400;     // avatar: duration of one recorded sign

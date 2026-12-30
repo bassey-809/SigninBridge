@@ -62,3 +62,18 @@ export async function loadLibrary(): Promise<Record<string, number[][]>> {
     return {};
   }
 }
+
+/**
+ * The sign motions shipped with the app (public/signs/library.json): one real signer's recording per
+ * sign, chosen from the training data. Works without the server. Signs saved on the server replace these.
+ */
+export async function loadBuiltInLibrary(): Promise<Record<string, number[][]>> {
+  try {
+    const res = await fetch(`${import.meta.env.BASE_URL}signs/library.json`);
+    if (!res.ok) return {};
+    const data = (await res.json()) as { signs?: Record<string, number[][]> };
+    return data.signs ?? {};
+  } catch {
+    return {};
+  }
+}
