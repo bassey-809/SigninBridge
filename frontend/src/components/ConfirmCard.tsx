@@ -17,25 +17,32 @@ export function ConfirmCard({ sign, vocabulary, remaining, onConfirm, onChoose, 
   const [other, setOther] = useState('');
   const alternatives = sign.alternatives.slice(1);
   return (
-    <div role="alertdialog" aria-labelledby="confirm-title" className="rounded-2xl border-4 border-yellow-300 bg-slate-900 p-4">
-      <h3 id="confirm-title" className="text-2xl font-extrabold">Not sure. Did you sign “{glossToText(sign.gloss)}”?</h3>
-      <p className="text-lg text-slate-200">Confidence {percent(sign.confidence)}. Nothing is spoken until you confirm.{remaining > 1 ? ` (${remaining - 1} more waiting)` : ''}</p>
-      <div className="mt-3 flex flex-wrap gap-2">
-        <button className="btn-primary" onClick={onConfirm} autoFocus>✓ Yes, that’s right</button>
-        {alternatives.map((a) => (
-          <button key={a.gloss} className="btn-secondary" onClick={() => onChoose(a.gloss)}>
-            No, “{glossToText(a.gloss)}” ({percent(a.confidence)})
-          </button>
-        ))}
-        <button className="btn-secondary" onClick={onSkip}>✕ Ignore</button>
-      </div>
-      <div className="mt-3 flex flex-wrap items-center gap-2">
-        <label htmlFor="other-sign" className="text-lg font-semibold">Something else:</label>
-        <select id="other-sign" className="field !w-auto" value={other} onChange={(e) => setOther(e.target.value)}>
-          <option value="">Choose a sign…</option>
-          {vocabulary.map((g) => <option key={g} value={g}>{glossToText(g)}</option>)}
-        </select>
-        <button className="btn-secondary" disabled={!other} onClick={() => onChoose(other)}>Use this</button>
+    <div role="alertdialog" aria-labelledby="confirm-title" aria-describedby="confirm-desc" className="panel border-l-4 border-l-warn-line">
+      <div className="flex flex-col gap-4 p-5">
+        <div>
+          <p className="eyebrow text-warn">Please confirm</p>
+          <h2 id="confirm-title" className="mt-1 text-xl">Did you sign “{glossToText(sign.gloss)}”?</h2>
+          <p id="confirm-desc" className="hint mt-1">
+            Recognised with {percent(sign.confidence)} confidence. Nothing is spoken until you confirm.{remaining > 1 ? ` ${remaining - 1} more waiting.` : ''}
+          </p>
+        </div>
+        <div className="flex flex-wrap gap-2">
+          <button className="btn-primary" onClick={onConfirm} autoFocus>Yes, that’s right</button>
+          {alternatives.map((a) => (
+            <button key={a.gloss} className="btn-secondary" onClick={() => onChoose(a.gloss)}>
+              No, “{glossToText(a.gloss)}” ({percent(a.confidence)})
+            </button>
+          ))}
+          <button className="btn-secondary" onClick={onSkip}>Ignore</button>
+        </div>
+        <div className="flex flex-wrap items-center gap-2 border-t border-line pt-4">
+          <label htmlFor="other-sign" className="label">Something else</label>
+          <select id="other-sign" className="field !w-auto" value={other} onChange={(e) => setOther(e.target.value)}>
+            <option value="">Choose a sign…</option>
+            {vocabulary.map((g) => <option key={g} value={g}>{glossToText(g)}</option>)}
+          </select>
+          <button className="btn-secondary" disabled={!other} onClick={() => onChoose(other)}>Use this sign</button>
+        </div>
       </div>
     </div>
   );

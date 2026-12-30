@@ -2,23 +2,76 @@
 @tailwind components;
 @tailwind utilities;
 
+/* ---------------------------------------------------------------------------------------------
+   SignBridge design system
+   Plain, high-contrast public-service style: white panels on a light grey page, one brand blue,
+   a clear type scale, square-ish corners, and a strong yellow focus ring for keyboard users.
+   --------------------------------------------------------------------------------------------- */
+
 @layer base {
-  html { font-size: 18px; }              /* larger default text for readability */
-  :focus-visible { outline: 4px solid #fde047; outline-offset: 2px; }
+  html { font-size: 17px; -webkit-font-smoothing: antialiased; }
+  body { @apply bg-canvas font-sans text-ink; line-height: 1.5; }
+  h1, h2, h3 { @apply font-semibold tracking-tight text-ink; }
+  a { @apply text-brand underline underline-offset-2 hover:text-brand-dark; }
+  code { @apply rounded bg-canvas px-1 py-0.5 font-mono text-[0.85em]; }
+  /* Keyboard focus: yellow fill-ring with a dark edge, visible on any background. */
+  :focus-visible { outline: 3px solid #ffbf47; outline-offset: 0; box-shadow: 0 0 0 5px #1b1f24; }
+  ::selection { background: #e7f0fa; }
 }
 
 @layer components {
-  .btn { @apply inline-flex min-h-[3rem] items-center justify-center gap-2 rounded-xl px-5 py-2 text-lg font-bold transition-colors disabled:cursor-not-allowed disabled:opacity-50; }
-  .btn-primary { @apply btn bg-yellow-300 text-slate-950 hover:bg-yellow-200; }
-  .btn-secondary { @apply btn border-2 border-slate-400 bg-slate-800 text-white hover:bg-slate-700; }
-  .btn-danger { @apply btn bg-red-300 text-slate-950 hover:bg-red-200; }
-  .card { @apply rounded-2xl border border-slate-600 bg-slate-900 p-4; }
-  .field { @apply min-h-[3rem] w-full rounded-xl border-2 border-slate-400 bg-slate-950 px-4 py-2 text-lg text-white placeholder:text-slate-400; }
-  .chip { @apply inline-flex items-center gap-2 rounded-full border border-slate-500 bg-slate-800 px-3 py-1 text-base; }
+  /* Buttons */
+  .btn { @apply inline-flex h-11 items-center justify-center gap-2 whitespace-nowrap rounded border px-4 text-[0.95rem] font-semibold no-underline transition-colors disabled:cursor-not-allowed disabled:opacity-50; }
+  .btn-primary { @apply btn border-brand bg-brand text-white shadow-[0_2px_0_#062c50] hover:border-brand-dark hover:bg-brand-dark hover:text-white; }
+  .btn-secondary { @apply btn border-line-strong bg-white text-ink hover:bg-canvas hover:text-ink aria-pressed:border-brand aria-pressed:bg-brand-light aria-pressed:text-brand-dark; }
+  .btn-danger { @apply btn border-err bg-white text-err hover:bg-err-bg hover:text-err; }
+  .btn-sm { @apply h-9 px-3 text-sm; }
+  .btn-link { @apply inline-flex items-center gap-1 border-0 bg-transparent p-0 text-sm font-semibold text-brand underline underline-offset-2 hover:text-brand-dark disabled:cursor-not-allowed disabled:opacity-50; }
+
+  /* Panels */
+  .panel { @apply rounded-md border border-line bg-white; }
+  .panel-header { @apply flex flex-wrap items-center justify-between gap-3 border-b border-line px-5 py-3; }
+  .panel-title { @apply text-lg font-semibold; }
+  .panel-body { @apply p-5; }
+  .card { @apply rounded-md border border-line bg-white p-5; }
+
+  /* Forms */
+  .field { @apply h-11 w-full rounded border border-line-strong bg-white px-3 text-base text-ink placeholder:text-muted disabled:bg-canvas; }
+  .label { @apply text-sm font-semibold text-ink; }
+  .hint { @apply text-sm text-muted; }
+
+  /* Small status labels */
+  .tag { @apply inline-flex items-center gap-1.5 rounded-sm px-2 py-0.5 text-xs font-semibold uppercase tracking-wider; }
+  .tag-neutral { @apply tag bg-canvas text-muted ring-1 ring-inset ring-line; }
+  .tag-brand { @apply tag bg-brand text-white; }
+  .tag-ok { @apply tag bg-ok-bg text-ok; }
+  .tag-warn { @apply tag bg-warn-bg text-warn; }
+  .dot { @apply inline-block h-2 w-2 shrink-0 rounded-full; }
+
+  /* Notices: a coloured bar on the left, plain text */
+  .notice { @apply border-l-4 px-4 py-3 text-[0.95rem]; }
+  .notice-info { @apply notice border-brand bg-brand-light text-ink; }
+  .notice-warn { @apply notice border-warn-line bg-warn-bg text-ink; }
+  .notice-error { @apply notice border-err bg-err-bg text-ink; }
+  .notice-ok { @apply notice border-ok bg-ok-bg text-ink; }
+
+  /* Tabs */
+  .tabs { @apply flex flex-wrap gap-1 border-b border-line; }
+  .tab { @apply -mb-px border-b-[3px] border-transparent px-4 py-2.5 text-[0.95rem] font-semibold text-muted hover:text-ink; }
+  .tab[aria-selected='true'] { @apply border-brand text-ink; }
+
+  /* Small uppercase section labels */
+  .eyebrow { @apply text-xs font-semibold uppercase tracking-wider text-muted; }
 }
 
-dialog::backdrop { background: rgba(2, 6, 23, 0.85); }
-dialog { @apply rounded-2xl border-2 border-slate-400 bg-slate-900 p-6 text-white; max-width: min(40rem, 94vw); }
+dialog::backdrop { background: rgba(13, 34, 56, 0.55); }
+dialog { @apply rounded-md border border-line bg-white p-0 text-ink shadow-2xl; width: min(38rem, 94vw); }
+
+progress { @apply h-2 w-full overflow-hidden rounded-sm border-0; appearance: none; background: #e7ebef; color: #0b5394; }
+progress::-webkit-progress-bar { background: #e7ebef; }
+progress::-webkit-progress-value { background: #0b5394; }
+progress::-moz-progress-bar { background: #0b5394; }
+input[type='checkbox'], input[type='range'] { accent-color: #0b5394; }
 
 @media (prefers-reduced-motion: reduce) {
   * { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }

@@ -1,11 +1,18 @@
-"""Turn recognised sign words (ASL gloss) into one natural English sentence with Claude.
+"""Turn recognised sign words (ASL gloss) into one natural English sentence with an AI model.
 
 Only the gloss words are sent (e.g. ["PAIN", "WHERE"]); never video, landmarks or names.
-Needs credentials on the server: ANTHROPIC_API_KEY, or an `ant auth login` profile.
-Without them the endpoint answers 503 and the browser uses its offline rules instead.
+Two providers are supported; the server uses whichever it has credentials for:
 
-    SIGNBRIDGE_LLM_MODEL    model id (default claude-opus-5-6)
-    SIGNBRIDGE_LLM          set to "off" to disable the feature entirely
+    Gemini (Google)   GEMINI_API_KEY or GOOGLE_API_KEY   free tier available from Google AI Studio
+    Claude (Anthropic) ANTHROPIC_API_KEY, or an `ant auth login` profile
+
+Without credentials the endpoint answers 503 and the browser uses its offline grammar rules.
+
+    SIGNBRIDGE_LLM_PROVIDER  auto (default) | gemini | anthropic | off
+                             auto = Claude if Anthropic credentials exist, else Gemini if a Google key exists
+    SIGNBRIDGE_LLM_MODEL     Claude model id   (default claude-opus-5-6)
+    SIGNBRIDGE_GEMINI_MODEL  Gemini model id   (default gemini-flash-latest, Google's alias for its current Flash model)
+    SIGNBRIDGE_LLM=off       legacy switch, same as SIGNBRIDGE_LLM_PROVIDER=off
 """
 from __future__ import annotations
 
@@ -16,6 +23,7 @@ from typing import Optional, Protocol
 log = logging.getLogger("signbridge.sentence")
 
 DEFAULT_MODEL = "claude-opus-5-6"
+DEFAULT_GEMINI_MODEL = "gemini-flash-latest"
 
 SYSTEM_PROMPT = """You turn the output of a sign-language recogniser into what the signer meant.
 
@@ -37,10 +45,27 @@ class SentenceError(Exception):
 
 
 class SentenceService(Protocol):
+    name: str
+
     def build(self, glosses: list[str]) -> str: ...
 
 
+def _clean(text: Optional[str]) -> str:
+    """First line of the reply, without surrounding quotes, at most 300 characters."""
+    text = (text or "").strip().strip('"').strip()
+    if not text:
+        raise SentenceError("Empty reply")
+    return text.splitlines()[0][:300]
+
+
+def _user_message(glosses: list[str]) -> str:
+    return "Signs: " + " ".join(glosses)
+
+
+# --------------------------------------------------------------------------------------------- Claude
 class ClaudeSentenceService:
+    name = "Claude"
+
     def __init__(self, model: Optional[str] = None, client=None):
         import anthropic
 
@@ -59,7 +84,7 @@ class ClaudeSentenceService:
                 fallbacks="default",                 # if this model declines, the API retries on a fallback model
                 output_config={"effort": "low"},     # a short, simple task: low effort keeps it fast and cheap
                 system=SYSTEM_PROMPT,
-                messages=[{"role": "user", "content": "Signs: " + " ".join(glosses)}],
+                messages=[{"role": "user", "content": _user_message(glosses)}],
             )
         except a.AuthenticationError as e:
             raise SentenceError("The server's Anthropic credentials are invalid") from e
@@ -72,24 +97,116 @@ class ClaudeSentenceService:
 
         if response.stop_reason in ("refusal", "max_tokens"):
             raise SentenceError(f"No sentence (stop reason: {response.stop_reason})")
-        text = "".join(b.text for b in response.content if b.type == "text").strip().strip('"').strip()
-        if not text:
-            raise SentenceError("Empty reply")
-        return text.splitlines()[0][:300]
+        return _clean("".join(b.text for b in response.content if b.type == "text"))
+
+
+# --------------------------------------------------------------------------------------------- Gemini
+class GeminiSentenceService:
+    name = "Gemini"
+
+    def __init__(self, model: Optional[str] = None, client=None):
+        from google import genai
+        from google.genai import errors, types
+
+        self._errors, self._types = errors, types
+        self.model = model or os.environ.get("SIGNBRIDGE_GEMINI_MODEL") or DEFAULT_GEMINI_MODEL
+        # Reads GOOGLE_API_KEY or GEMINI_API_KEY from the environment.
+        self.client = client or genai.Client(http_options=types.HttpOptions(timeout=20_000))
+        self._resolved = False
+
+    def _fallback_model(self) -> Optional[str]:
+        """If the configured model id is unknown (Google retires ids), pick a current Flash model."""
+        try:
+            names = [m.name for m in self.client.models.list()
+                     if "generateContent" in (m.supported_actions or []) and "flash" in (m.name or "")]
+        except Exception:  # noqa: BLE001 - listing is best effort
+            return None
+        stable = [n for n in names if not any(x in n for x in ("preview", "exp", "lite", "image", "tts", "audio", "live"))]
+        pick = sorted(stable or names)[-1] if (stable or names) else None
+        return pick.removeprefix("models/") if pick else None
+
+    def _generate(self, glosses: list[str]):
+        return self.client.models.generate_content(
+            model=self.model,
+            contents=_user_message(glosses),
+            config=self._types.GenerateContentConfig(
+                system_instruction=SYSTEM_PROMPT,
+                max_output_tokens=1024,   # room for any internal reasoning plus a one-line answer
+            ),
+        )
+
+    def build(self, glosses: list[str]) -> str:
+        err = self._errors
+        try:
+            try:
+                response = self._generate(glosses)
+            except err.ClientError as e:
+                if e.code != 404 or self._resolved:
+                    raise
+                replacement = self._fallback_model()
+                self._resolved = True
+                if not replacement or replacement == self.model:
+                    raise
+                log.warning("Gemini model %s not found; using %s", self.model, replacement)
+                self.model = replacement
+                response = self._generate(glosses)
+        except err.ClientError as e:
+            if e.code in (401, 403) or (e.code == 400 and "API key" in str(e)):
+                raise SentenceError("The server's Gemini API key is invalid") from e
+            if e.code == 429:
+                raise SentenceError("Gemini free-tier limit reached, try again shortly") from e
+            raise SentenceError(f"Gemini API error {e.code}") from e
+        except err.ServerError as e:
+            raise SentenceError(f"Gemini server error {e.code}") from e
+        except err.APIError as e:
+            raise SentenceError(f"Gemini API error {e.code}") from e
+        except Exception as e:  # noqa: BLE001 - network failures arrive as transport exceptions
+            raise SentenceError("Could not reach the Gemini API") from e
+
+        feedback = getattr(response, "prompt_feedback", None)
+        if feedback is not None and getattr(feedback, "block_reason", None):
+            raise SentenceError(f"Gemini blocked the request ({feedback.block_reason})")
+        try:
+            text = response.text
+        except Exception:  # noqa: BLE001 - .text raises when no candidate has text
+            text = None
+        return _clean(text)
+
+
+# --------------------------------------------------------------------------------------------- choice
+def _has_anthropic_credentials() -> bool:
+    if any(os.environ.get(k) for k in ("ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_PROFILE")):
+        return True
+    return os.path.isdir(os.path.expanduser("~/.config/anthropic"))
+
+
+def _has_gemini_credentials() -> bool:
+    return bool(os.environ.get("GEMINI_API_KEY") or os.environ.get("GOOGLE_API_KEY"))
+
+
+def _make(provider: str) -> Optional[SentenceService]:
+    try:
+        return ClaudeSentenceService() if provider == "anthropic" else GeminiSentenceService()
+    except ImportError:
+        log.warning("The SDK for %s is not installed: AI sentences unavailable", provider)
+    except Exception as e:  # noqa: BLE001 - a bad key format etc. must not stop the server starting
+        log.warning("Could not set up %s: %s", provider, e)
+    return None
 
 
 def default_sentence_service() -> Optional[SentenceService]:
-    """A Claude-backed service when credentials exist, else None (feature reported as unavailable)."""
-    if os.environ.get("SIGNBRIDGE_LLM", "").lower() == "off":
+    """The AI service this server can use, or None (the app then uses its offline rules)."""
+    provider = os.environ.get("SIGNBRIDGE_LLM_PROVIDER", "auto").strip().lower()
+    if provider == "off" or os.environ.get("SIGNBRIDGE_LLM", "").lower() == "off":
         return None
-    try:
-        import anthropic  # noqa: F401
-    except ImportError:
-        log.info("anthropic package not installed: AI sentences unavailable")
-        return None
-    has_key = bool(os.environ.get("ANTHROPIC_API_KEY") or os.environ.get("ANTHROPIC_AUTH_TOKEN") or os.environ.get("ANTHROPIC_PROFILE"))
-    has_profile = os.path.isdir(os.path.expanduser("~/.config/anthropic"))
-    if not (has_key or has_profile):
-        log.info("No Anthropic credentials: AI sentences unavailable (the app uses its offline rules)")
-        return None
-    return ClaudeSentenceService()
+    if provider in ("anthropic", "claude"):
+        return _make("anthropic") if _has_anthropic_credentials() else None
+    if provider in ("gemini", "google"):
+        return _make("gemini") if _has_gemini_credentials() else None
+    # auto
+    if _has_anthropic_credentials():
+        return _make("anthropic")
+    if _has_gemini_credentials():
+        return _make("gemini")
+    log.info("No AI credentials: AI sentences unavailable (the app uses its offline rules)")
+    return None

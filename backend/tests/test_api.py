@@ -117,7 +117,7 @@ def test_sentence_uses_service_and_validates(tmp_path):
     c = TestClient(create_app(data_dir=tmp_path, admin_token=None, sentence_service=fake))
     assert c.get("/api/health").json()["aiSentences"] is True
     r = c.post("/api/sentence", json={"glosses": ["PAIN", "WHERE"]})
-    assert r.status_code == 200 and r.json() == {"text": "Where is the pain?", "source": "ai"}
+    assert r.status_code == 200 and r.json() == {"text": "Where is the pain?", "source": "ai", "provider": "AI"}
     assert fake.calls == [["PAIN", "WHERE"]]
     assert c.post("/api/sentence", json={"glosses": []}).status_code == 422
     assert c.post("/api/sentence", json={"glosses": ["hello there"]}).status_code == 422
@@ -170,3 +170,96 @@ def test_vercel_uses_tmp_data_dir(monkeypatch):
     monkeypatch.delenv("SIGNBRIDGE_DATA", raising=False)
     monkeypatch.setenv("VERCEL", "1")
     assert str(default_data_dir()).startswith("/tmp/")
+
+
+# ------------------------------------------------------------- Gemini (real SDK, mock HTTP: no network)
+def _gemini(handler):
+    genai = pytest.importorskip("google.genai")
+    import httpx2
+    from google.genai import types
+    from app.sentence import GeminiSentenceService
+    client = genai.Client(api_key="test", http_options=types.HttpOptions(
+        httpx_client=httpx2.Client(transport=httpx2.MockTransport(handler))))
+    return GeminiSentenceService(client=client)
+
+
+def _gemini_answer(text):
+    return {"candidates": [{"content": {"role": "model", "parts": [{"text": text}]}, "finishReason": "STOP"}]}
+
+
+def test_gemini_request_and_answer():
+    import json
+    import httpx2
+    seen = {}
+
+    def handler(req):
+        seen["url"], seen["body"] = str(req.url), json.loads(req.content)
+        return httpx2.Response(200, json=_gemini_answer('"Where is the pain?"\n'))
+
+    svc = _gemini(handler)
+    assert svc.build(["PAIN", "WHERE"]) == "Where is the pain?"
+    assert "models/gemini-flash-latest:generateContent" in seen["url"]
+    assert seen["body"]["contents"][0]["parts"][0]["text"] == "Signs: PAIN WHERE"
+    assert "sign-language recogniser" in seen["body"]["systemInstruction"]["parts"][0]["text"]
+
+
+def test_gemini_retired_model_falls_back_to_current_flash():
+    import httpx2
+    calls = []
+
+    def handler(req):
+        url = str(req.url)
+        calls.append(url)
+        if req.method == "GET":
+            return httpx2.Response(200, json={"models": [
+                {"name": "models/gemini-9-flash", "supportedGenerationMethods": ["generateContent"]},
+                {"name": "models/gemini-9-flash-preview", "supportedGenerationMethods": ["generateContent"]},
+                {"name": "models/embedding-1", "supportedGenerationMethods": ["embedContent"]}]})
+        if "gemini-flash-latest" in url:
+            return httpx2.Response(404, json={"error": {"code": 404, "message": "not found", "status": "NOT_FOUND"}})
+        return httpx2.Response(200, json=_gemini_answer("I need help."))
+
+    svc = _gemini(handler)
+    assert svc.build(["HELP"]) == "I need help."
+    assert svc.model == "gemini-9-flash"
+    assert "models/gemini-9-flash:generateContent" in calls[-1]
+
+
+@pytest.mark.parametrize("status,message", [(403, "invalid"), (429, "limit")])
+def test_gemini_errors_become_sentence_errors(status, message):
+    import httpx2
+    from app.sentence import SentenceError
+
+    def handler(req):
+        return httpx2.Response(status, json={"error": {"code": status, "message": "x", "status": "ERR"}})
+
+    with pytest.raises(SentenceError, match=message):
+        _gemini(handler).build(["HELP"])
+
+
+def test_gemini_blocked_prompt():
+    import httpx2
+    from app.sentence import SentenceError
+
+    def handler(req):
+        return httpx2.Response(200, json={"promptFeedback": {"blockReason": "SAFETY"}})
+
+    with pytest.raises(SentenceError, match="blocked"):
+        _gemini(handler).build(["HELP"])
+
+
+def test_provider_choice(monkeypatch):
+    from app import sentence
+    for k in ("ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_PROFILE", "GEMINI_API_KEY", "GOOGLE_API_KEY",
+              "SIGNBRIDGE_LLM", "SIGNBRIDGE_LLM_PROVIDER"):
+        monkeypatch.delenv(k, raising=False)
+    monkeypatch.setattr(sentence.os.path, "isdir", lambda p: False)   # ignore any local `ant` profile
+    assert sentence.default_sentence_service() is None
+    monkeypatch.setenv("GEMINI_API_KEY", "test-key")
+    assert sentence.default_sentence_service().name == "Gemini"
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "test-key")
+    assert sentence.default_sentence_service().name == "Claude"          # auto prefers Claude when both exist
+    monkeypatch.setenv("SIGNBRIDGE_LLM_PROVIDER", "gemini")
+    assert sentence.default_sentence_service().name == "Gemini"
+    monkeypatch.setenv("SIGNBRIDGE_LLM_PROVIDER", "off")
+    assert sentence.default_sentence_service() is None

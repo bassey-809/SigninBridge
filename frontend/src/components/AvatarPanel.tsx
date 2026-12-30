@@ -50,39 +50,45 @@ export function AvatarPanel({ request }: { request: PlayRequest | null }) {
   const showCard = current !== null && current.frames === null;
 
   return (
-    <section aria-labelledby="avatar-title" className="card flex flex-col gap-3">
-      <div className="flex items-center justify-between gap-2">
-        <h2 id="avatar-title" className="text-2xl font-extrabold">Sign avatar</h2>
+    <section aria-labelledby="avatar-title" className="panel flex flex-col">
+      <div className="panel-header">
+        <div>
+          <h2 id="avatar-title" className="panel-title">Signing avatar</h2>
+          <p className="hint">English to sign language</p>
+        </div>
         <div className="flex gap-2">
-          <button className="btn-secondary" aria-pressed={slow} onClick={() => setSlow((s) => !s)}>Slow</button>
-          <button className="btn-primary" disabled={items.length === 0} onClick={() => setRun((r) => r + 1)}>↻ Replay</button>
+          <button className="btn-secondary" aria-pressed={slow} onClick={() => setSlow((s) => !s)}>Slow motion</button>
+          <button className="btn-secondary" disabled={items.length === 0} onClick={() => setRun((r) => r + 1)}>Replay</button>
         </div>
       </div>
 
-      <div className="relative">
-        <AvatarCanvas frame={frame} label="Avatar performing the signs" />
-        {showCard && current && (
-          <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 rounded-2xl bg-slate-950/85 p-4 text-center">
-            <p className={`${current.kind === 'letter' ? 'text-9xl' : 'text-6xl'} font-black text-yellow-300`}>{current.caption}</p>
-            <p className="text-lg text-slate-200">
-              {current.kind === 'letter' ? 'Fingerspelling' : 'No motion recorded for this sign yet'}
+      <div className="p-5">
+        <div className="relative mx-auto max-w-md">
+          <AvatarCanvas frame={frame} label="Avatar performing the signs" />
+          {showCard && current && (
+            <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 rounded bg-white/95 p-4 text-center">
+              <p className={`${current.kind === 'letter' ? 'text-8xl' : 'text-5xl'} font-semibold text-brand`}>{current.caption}</p>
+              <p className="text-sm text-muted">
+                {current.kind === 'letter' ? 'Fingerspelling' : 'No motion recorded for this sign yet'}
+              </p>
+            </div>
+          )}
+          {items.length === 0 && (
+            <p className="absolute inset-x-3 bottom-3 rounded-sm bg-white/95 px-3 py-2 text-center text-sm text-muted ring-1 ring-line">
+              Staff replies are signed here. Speak, type or choose a phrase below.
             </p>
-          </div>
-        )}
-        {items.length === 0 && (
-          <p className="absolute inset-x-4 bottom-4 rounded-xl bg-slate-950/85 p-3 text-center text-lg text-slate-100">
-            The avatar signs the hearing person’s reply here. Type, speak or pick a phrase below.
-          </p>
-        )}
+          )}
+        </div>
       </div>
 
-      <div aria-live="polite" className="min-h-[5.5rem] rounded-xl bg-slate-950 p-3">
-        {request?.text && <p className="text-2xl font-bold leading-snug">“{request.text}”</p>}
+      <div aria-live="polite" className="mt-auto min-h-[6rem] border-t border-line bg-canvas px-5 py-4">
+        <p className="eyebrow">Now signing</p>
+        {request?.text ? <p className="mt-1 text-xl font-semibold leading-snug">“{request.text}”</p> : <p className="mt-1 text-muted">Nothing yet.</p>}
         {items.length > 0 && (
-          <ol className="mt-2 flex flex-wrap gap-2" aria-label="Signs in this reply">
+          <ol className="mt-2 flex flex-wrap gap-1.5" aria-label="Signs in this reply">
             {items.map((it, i) => (
               <li key={`${i}-${it.gloss}`} aria-current={i === index ? 'step' : undefined}
-                  className={`rounded-lg px-3 py-1 text-xl font-bold ${i === index ? 'bg-yellow-300 text-slate-950' : i < index ? 'bg-slate-700 text-slate-300' : 'bg-slate-800 text-white'}`}>
+                  className={`rounded-sm px-2 py-0.5 font-mono text-sm font-semibold ${i === index ? 'bg-brand text-white' : i < index ? 'bg-white text-muted ring-1 ring-line' : 'bg-white text-ink ring-1 ring-line-strong'}`}>
                 {it.caption}
               </li>
             ))}

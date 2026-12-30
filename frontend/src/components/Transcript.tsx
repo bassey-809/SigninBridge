@@ -8,30 +8,47 @@ interface Props {
   onFix: (entry: TranscriptEntry) => void;
 }
 
-/** Chat-style conversation log. Only kept in memory: closing the page erases it. */
+const clock = (t: number) => new Date(t).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+
+/** Conversation log, newest at the bottom. Only kept in memory: closing the page erases it. */
 export function Transcript({ entries, onReplay, onFix }: Props) {
   const end = useRef<HTMLDivElement>(null);
   useEffect(() => { end.current?.scrollIntoView({ block: 'nearest' }); }, [entries.length]);
 
   return (
-    <div role="log" aria-label="Conversation" aria-live="polite" className="flex max-h-[26rem] min-h-[10rem] flex-col gap-3 overflow-y-auto rounded-xl bg-slate-950 p-3">
-      {entries.length === 0 && <p className="m-auto text-center text-xl text-slate-300">The conversation will appear here. Nothing is saved when you close the page.</p>}
-      {entries.map((e) => {
-        const signer = e.side === 'signer';
-        const lowest = e.signs && e.signs.length > 0 ? Math.min(...e.signs.map((s) => s.confidence)) : null;
-        return (
-          <article key={e.id} className={`max-w-[92%] rounded-2xl p-4 ${signer ? 'self-start bg-sky-200 text-slate-950' : 'self-end bg-yellow-200 text-slate-950'}`}>
-            <p className="text-base font-bold uppercase tracking-wide">{signer ? 'Deaf user (signed)' : 'Hearing person'}</p>
-            <p className="text-3xl font-bold leading-snug">{e.text}</p>
-            {e.gloss && <p className="mt-1 text-lg font-semibold">{signer ? 'Signs' : 'Gloss'}: {e.gloss.join(' ')}{signer && e.source === 'ai' ? ' · worded by AI' : ''}</p>}
-            {lowest !== null && <p className="mt-1 text-base">Lowest confidence: {percent(lowest)}{e.signs?.some((s) => s.corrected) ? ' · corrected' : ''}</p>}
-            <div className="mt-2 flex flex-wrap gap-2">
-              <button className="btn-secondary !min-h-[2.5rem] !bg-white !text-slate-950" onClick={() => onReplay(e)}>↻ Replay sign{signer && e.signs && e.signs.length > 1 ? 's' : ''}</button>
-              {signer && e.signs && <button className="btn-secondary !min-h-[2.5rem] !bg-white !text-slate-950" onClick={() => onFix(e)}>✎ Correct</button>}
-            </div>
-          </article>
-        );
-      })}
+    <div role="log" aria-label="Conversation" aria-live="polite" className="max-h-[28rem] min-h-[9rem] overflow-y-auto rounded border border-line">
+      {entries.length === 0 && (
+        <p className="flex min-h-[9rem] items-center justify-center p-6 text-center text-muted">No messages yet. Signed sentences and staff replies will be listed here.</p>
+      )}
+      <ol className="divide-y divide-line">
+        {entries.map((e) => {
+          const signer = e.side === 'signer';
+          const lowest = e.signs && e.signs.length > 0 ? Math.min(...e.signs.map((s) => s.confidence)) : null;
+          return (
+            <li key={e.id} className={`flex gap-4 border-l-4 px-4 py-3 ${signer ? 'border-l-brand' : 'border-l-line-strong'}`}>
+              <div className="min-w-0 flex-1">
+                <p className="flex flex-wrap items-center gap-x-2 text-xs">
+                  <span className="font-semibold uppercase tracking-wider text-ink">{signer ? 'Customer (signed)' : 'Staff'}</span>
+                  <span className="text-muted">{clock(e.time)}</span>
+                  {signer && e.source === 'ai' && <span className="tag-neutral">AI-worded</span>}
+                  {e.signs?.some((s) => s.corrected) && <span className="tag-neutral">Corrected</span>}
+                </p>
+                <p className="mt-0.5 text-xl leading-snug">{e.text}</p>
+                {(e.gloss || lowest !== null) && (
+                  <p className="mt-1 text-sm text-muted">
+                    {e.gloss && <>{signer ? 'Signs' : 'Gloss'}: <span className="font-mono">{e.gloss.join(' ')}</span></>}
+                    {lowest !== null && <> · lowest confidence {percent(lowest)}</>}
+                  </p>
+                )}
+              </div>
+              <div className="flex shrink-0 flex-col items-end gap-1 pt-4 sm:flex-row sm:items-start sm:gap-4">
+                <button className="btn-link" onClick={() => onReplay(e)}>Replay<span className="sr-only"> {e.text}</span></button>
+                {signer && e.signs && <button className="btn-link" onClick={() => onFix(e)}>Correct<span className="sr-only"> {e.text}</span></button>}
+              </div>
+            </li>
+          );
+        })}
+      </ol>
       <div ref={end} />
     </div>
   );

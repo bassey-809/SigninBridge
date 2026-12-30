@@ -41,7 +41,8 @@ HexId = PathParam(pattern=r"^[0-9a-f]{32}$")
 @router.get("/health")
 def health(request: Request):
     return {"status": "ok", "adminProtected": bool(request.app.state.admin_token),
-            "aiSentences": request.app.state.sentence is not None}
+            "aiSentences": request.app.state.sentence is not None,
+            "aiProvider": getattr(request.app.state.sentence, "name", None)}
 
 
 # ------------------------------------------------------------- signs -> English
@@ -67,7 +68,7 @@ def make_sentence(body: SentenceIn, request: Request):
     if service is None:
         raise HTTPException(status_code=503, detail="AI sentences are not configured on this server")
     try:
-        return {"text": service.build(body.glosses), "source": "ai"}
+        return {"text": service.build(body.glosses), "source": "ai", "provider": getattr(service, "name", "AI")}
     except SentenceError as e:
         raise HTTPException(status_code=502, detail=str(e)) from e
 

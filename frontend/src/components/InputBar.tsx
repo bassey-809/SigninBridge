@@ -36,21 +36,21 @@ export function InputBar({ stt, onSend }: Props) {
   };
 
   return (
-    <form onSubmit={submit} className="flex flex-col gap-2" aria-label="Reply from the hearing person">
+    <form onSubmit={submit} className="flex flex-col gap-2" aria-label="Reply from staff">
+      <label className="label" htmlFor="reply-text">Staff reply</label>
       <div className="flex flex-wrap gap-2">
-        <button type="button" onClick={toggleMic} aria-pressed={listening}
-                className={listening ? 'btn-danger' : 'btn-secondary'} disabled={!stt.supported}
-                title={stt.supported ? undefined : 'Speech recognition is not available in this browser'}>
-          {listening ? '■ Stop listening' : '🎤 Speak'}
-        </button>
-        <label className="sr-only" htmlFor="reply-text">Type the reply</label>
-        <input id="reply-text" className="field min-w-0 flex-1" value={text} onChange={(e) => setText(e.target.value)}
+        <input id="reply-text" className="field min-w-0 basis-full sm:basis-0 sm:flex-1" value={text} onChange={(e) => setText(e.target.value)}
                placeholder={listening ? 'Listening…' : 'Type a reply and press Enter'} autoComplete="off" />
-        <button type="submit" className="btn-primary" disabled={!text.trim()}>Send ▶</button>
+        <button type="button" onClick={toggleMic} aria-pressed={listening}
+                className={`${listening ? 'btn-danger' : 'btn-secondary'} flex-1 sm:flex-none`} disabled={!stt.supported}
+                title={stt.supported ? undefined : 'Speech recognition is not available in this browser'}>
+          {listening ? 'Stop listening' : 'Use microphone'}
+        </button>
+        <button type="submit" className="btn-primary flex-1 sm:flex-none" disabled={!text.trim()}>Sign it</button>
       </div>
-      {listening && <p role="status" className="text-lg font-semibold text-green-300">Listening… speak now.</p>}
-      {!stt.supported && <p className="text-base text-slate-300">Speech input needs Chrome or Edge. You can still type.</p>}
-      {error && <p role="alert" className="rounded-xl bg-red-300 p-3 font-semibold text-slate-950">{error}</p>}
+      {listening && <p role="status" className="flex items-center gap-2 text-sm font-semibold text-ok"><span className="dot animate-pulse bg-ok" aria-hidden="true" />Listening. Speak now.</p>}
+      {!stt.supported && <p className="hint">Speech input needs Chrome or Edge. Typing works in every browser.</p>}
+      {error && <p role="alert" className="notice-error">{error}</p>}
     </form>
   );
 }

@@ -18,7 +18,7 @@ Version 1 runs in a desktop browser (Chrome or Edge recommended) with a webcam. 
 | Training pipeline (Keras → TensorFlow.js) | Complete. A model trained on public Kaggle data is included (see below); retrain to add signs. |
 | Live recognition, confidence score, confirm-before-speak, text-to-speech | Complete. The included model recognises 23 signs; "Testing tools" also simulate recognitions. |
 | Continuous signing | Several signs in a row without lowering the hands are split and read in order (Settings → Continuous signing, on by default). |
-| Signs → English sentence | Offline grammar rules (PAIN WHERE → "Where is the pain?"); optional AI wording with Claude through the backend (Settings → AI sentences, needs an API key on the server). |
+| Signs → English sentence | Offline grammar rules (PAIN WHERE → "Where is the pain?"); optional AI wording with Gemini or Claude through the backend (Settings → AI sentences, needs an API key on the server). |
 | English → gloss | Rule-based, complete for the starter phrases; LLM translator is an interface only. |
 | Avatar | **2D skeleton avatar** that replays *your own recorded signs*. It is not a 3D character (see section 9). |
 | Phrase packs, corrections with consent, admin page | Complete (needs the backend). |
@@ -85,11 +85,15 @@ uvicorn app.main:app --reload --port 8000
 ```
 API docs: http://localhost:8000/docs. Data is stored as JSON in `backend/data/`.
 Optional: `SIGNBRIDGE_ADMIN_TOKEN=yourtoken` protects admin/write endpoints (the Admin page has a token box).
-Optional, AI sentences: give the backend Anthropic credentials before starting it, then tick Settings → AI sentences:
-```bash
-ant auth login   # or set ANTHROPIC_API_KEY, ant CLI: https://platform.claude.com/docs/en/cli-sdks-libraries/cli/quickstart
-```
-Without credentials the app uses its offline grammar rules (`/api/health` shows `"aiSentences": false`). Model: `claude-opus-5-6` (change with `SIGNBRIDGE_LLM_MODEL`); it needs an organization with 30-day data retention, so under zero data retention set `SIGNBRIDGE_LLM_MODEL=claude-opus-5-5`.
+Optional, AI sentences: give the backend one AI key before starting it, then tick Settings → AI sentences.
+- **Gemini (Google):** create a key at Google AI Studio (https://aistudio.google.com/apikey), then `export GEMINI_API_KEY=...`. Model: `gemini-flash-latest` (change with `SIGNBRIDGE_GEMINI_MODEL`).
+- **Claude (Anthropic):**
+  ```bash
+  ant auth login   # or set ANTHROPIC_API_KEY, ant CLI: https://platform.claude.com/docs/en/cli-sdks-libraries/cli/quickstart
+  ```
+  Model: `claude-opus-5-6` (change with `SIGNBRIDGE_LLM_MODEL`); it needs an organization with 30-day data retention, so under zero data retention set `SIGNBRIDGE_LLM_MODEL=claude-opus-5-5`.
+
+If both are set, Claude is used; force one with `SIGNBRIDGE_LLM_PROVIDER=gemini` (or `anthropic`, or `off`). Without a key the app uses its offline grammar rules. `/api/health` shows `"aiSentences"` and `"aiProvider"`. On Vercel, add the key under the backend project → Settings → Environment Variables, then redeploy. Never commit a key or paste it into chat.
 
 **Terminal 2: frontend**
 ```bash
@@ -216,7 +220,7 @@ The brief left this open, so **ASL is assumed**. Nothing in the code is ASL-spec
 - No conversation text, name, IP address or user id is stored. The transcript lives in memory and disappears when the page closes.
 - **Caveat:** in Chrome and Edge the *browser's* speech recognition (microphone button) sends audio to the browser vendor's servers. Typing avoids this. Speech synthesis (reading aloud) is local. MediaPipe model files and WASM are downloaded from Google/jsDelivr unless you run `npm run fetch-assets`.
 - Corrections can be wrong; the Admin page lets you review them before adding them to the training data.
-- **AI sentences** (off by default): when ticked, the recognised sign words (e.g. `PAIN WHERE`) are sent to the backend, which sends them to Anthropic's Claude API to word the sentence. No video, landmarks, names or conversation history are sent. Leave it off, or run the backend without an API key, to keep everything on the machine.
+- **AI sentences** (off by default): when ticked, the recognised sign words (e.g. `PAIN WHERE`) are sent to the backend, which sends them to the configured AI provider (Google's Gemini API or Anthropic's Claude API) to word the sentence. Gemini's free tier allows Google to use the submitted text to improve its products, so use a paid tier for real deployments. No video, landmarks, names or conversation history are sent. Leave it off, or run the backend without an API key, to keep everything on the machine.
 
 ---
 

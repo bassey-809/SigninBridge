@@ -64,63 +64,70 @@ export function WebcamPanel({ onFrame, onActiveChange, showOverlay, signing, chi
   }, [cam.active, cam.videoRef]);
 
   return (
-    <section aria-labelledby="cam-title" className="card flex flex-col gap-3">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 id="cam-title" className="text-2xl font-extrabold">Your signing</h2>
+    <section aria-labelledby="cam-title" className="panel flex flex-col">
+      <div className="panel-header">
+        <div>
+          <h2 id="cam-title" className="panel-title">Signer camera</h2>
+          <p className="hint">Sign language to English</p>
+        </div>
         {cam.active ? (
-          <button className="btn-danger" onClick={cam.stop}>■ Stop camera</button>
+          <button className="btn-secondary" onClick={cam.stop}>Stop camera</button>
         ) : (
           <button className="btn-primary" onClick={cam.start} disabled={cam.starting}>
-            {cam.starting ? 'Starting…' : '▶ Start camera'}
+            {cam.starting ? 'Starting…' : 'Start camera'}
           </button>
         )}
       </div>
 
-      <div className="relative w-full overflow-hidden rounded-2xl border border-slate-600 bg-black" style={{ aspectRatio: String(ratio) }}>
-        {/* The picture is mirrored (like a mirror) for comfort; landmarks are computed on the true image. */}
-        <video ref={cam.videoRef} muted playsInline aria-label="Live camera view"
-               onLoadedMetadata={(e) => { const v = e.currentTarget; if (v.videoWidth) setRatio(v.videoWidth / v.videoHeight); }}
-               className="absolute inset-0 h-full w-full -scale-x-100 object-fill" />
-        <canvas ref={overlayRef} aria-hidden="true" className="absolute inset-0 h-full w-full -scale-x-100 object-fill" />
-        {!cam.active && (
-          <div className="absolute inset-0 flex items-center justify-center bg-slate-950 p-4 text-center text-xl text-slate-200">
-            Press “Start camera”. Your video stays on this computer.
-          </div>
-        )}
-        {cam.active && (
-          <div role="status" className={`absolute left-3 top-3 flex items-center gap-2 rounded-full px-4 py-1 text-lg font-bold ${signing ? 'bg-green-300 text-slate-950' : 'bg-slate-900/90 text-white'}`}>
-            <span className={`inline-block h-3 w-3 rounded-full ${signing ? 'bg-green-800' : 'bg-slate-400'}`} aria-hidden="true" />
-            {signing ? 'Signing detected' : 'Waiting for a sign'}
-          </div>
-        )}
-        {cam.active && <span className="absolute bottom-2 right-3 rounded bg-slate-900/80 px-2 text-sm">{vision.fps} fps</span>}
-      </div>
+      <div className="flex flex-col gap-3 p-5">
+        <div className="relative w-full overflow-hidden rounded bg-[#0d1117]" style={{ aspectRatio: String(ratio) }}>
+          {/* The picture is mirrored (like a mirror) for comfort; landmarks are computed on the true image. */}
+          <video ref={cam.videoRef} muted playsInline aria-label="Live camera view"
+                 onLoadedMetadata={(e) => { const v = e.currentTarget; if (v.videoWidth) setRatio(v.videoWidth / v.videoHeight); }}
+                 className="absolute inset-0 h-full w-full -scale-x-100 object-fill" />
+          <canvas ref={overlayRef} aria-hidden="true" className="absolute inset-0 h-full w-full -scale-x-100 object-fill" />
+          {!cam.active && (
+            <div className="absolute inset-0 flex flex-col items-center justify-center gap-1 p-6 text-center text-slate-300">
+              <p className="font-semibold text-white">Camera is off</p>
+              <p className="text-sm">Video is processed on this device and is never uploaded.</p>
+            </div>
+          )}
+          {cam.active && (
+            <div role="status" className={`absolute left-3 top-3 flex items-center gap-2 rounded-sm px-2.5 py-1 text-sm font-semibold ${signing ? 'bg-ok text-white' : 'bg-black/70 text-white'}`}>
+              <span className={`dot ${signing ? 'bg-white' : 'bg-slate-400'}`} aria-hidden="true" />
+              {signing ? 'Signing detected' : 'Waiting for a sign'}
+            </div>
+          )}
+          {cam.active && <span className="absolute bottom-2 right-2 rounded-sm bg-black/70 px-2 py-0.5 font-mono text-xs text-white">{vision.fps} fps</span>}
+        </div>
 
-      {cam.error && <p role="alert" className="rounded-xl bg-red-300 p-3 font-semibold text-slate-950">{cam.error}</p>}
-      {vision.status === 'loading' && <p role="status" className="rounded-xl bg-slate-800 p-3">Loading hand, body and face detectors (first time takes a few seconds)…</p>}
-      {vision.status === 'error' && <p role="alert" className="rounded-xl bg-red-300 p-3 font-semibold text-slate-950">Detector problem: {vision.error}</p>}
+        {cam.error && <p role="alert" className="notice-error">{cam.error}</p>}
+        {vision.status === 'loading' && <p role="status" className="notice-info">Loading the hand, body and face detectors. The first time takes a few seconds.</p>}
+        {vision.status === 'error' && <p role="alert" className="notice-error">Detector problem: {vision.error}</p>}
 
-      <div aria-live="polite">
-        {cam.active ? (
-          <ul className="flex flex-wrap gap-2">
-            {hints.map((h) => (
-              <li key={h.text} className={`chip ${h.ok ? 'border-green-400' : 'border-yellow-300 bg-yellow-300 font-semibold text-slate-950'}`}>
-                <span aria-hidden="true">{h.ok ? '✓' : '!'}</span> {h.text}
-              </li>
-            ))}
-          </ul>
-        ) : (
-          <details className="rounded-xl bg-slate-950 p-3">
-            <summary className="cursor-pointer text-lg font-semibold">Framing and lighting guide</summary>
-            <ul className="mt-2 list-disc space-y-1 pl-6 text-lg">
-              <li>Sit about one metre (arm’s length plus a bit) from the camera.</li>
-              <li>Show your head, both shoulders and both hands when you sign.</li>
-              <li>Put the light in front of you, not behind you.</li>
-              <li>A plain background and sleeves that contrast with your skin help a lot.</li>
-              <li>Raise your hands to chest height to sign; lower them to rest.</li>
+        <div aria-live="polite">
+          {cam.active ? (
+            <ul className="flex flex-col gap-1 text-sm">
+              {hints.map((h) => (
+                <li key={h.text} className={`flex items-center gap-2 ${h.ok ? 'text-muted' : 'font-semibold text-warn'}`}>
+                  <span className={`dot ${h.ok ? 'bg-ok' : 'bg-warn-line'}`} aria-hidden="true" />
+                  {h.ok ? '' : 'Check: '}{h.text}
+                </li>
+              ))}
             </ul>
-          </details>
-        )}
+          ) : (
+            <details>
+              <summary className="cursor-pointer text-sm font-semibold text-brand">Framing and lighting guide</summary>
+              <ul className="mt-2 list-disc space-y-1 pl-5 text-sm text-muted">
+                <li>Sit about one metre from the camera.</li>
+                <li>Keep your head, both shoulders and both hands in the picture.</li>
+                <li>Face the light; avoid a window behind you.</li>
+                <li>A plain background and contrasting sleeves improve accuracy.</li>
+                <li>Raise your hands to chest height to sign; lower them to rest.</li>
+              </ul>
+            </details>
+          )}
+        </div>
       </div>
       {children}
     </section>

@@ -11,7 +11,7 @@ export function AvatarCanvas({ frame, label }: { frame: number[] | null; label: 
     const ctx = c?.getContext('2d');
     if (c && ctx) drawAvatar(ctx, c.width, c.height, frame);
   }, [frame]);
-  return <canvas ref={ref} width={560} height={560} role="img" aria-label={label} className="aspect-square w-full rounded-2xl border border-slate-600" />;
+  return <canvas ref={ref} width={560} height={560} role="img" aria-label={label} className="aspect-square w-full rounded border border-line" />;
 }
 
 /** Plays one recorded sign on a loop (used for previews in the Collect and Admin pages). */
@@ -31,5 +31,5 @@ export function LoopPlayer({ frames, label }: { frames: number[][]; label: strin
     raf = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(raf);
   }, [frames]);
-  return <canvas ref={ref} width={420} height={420} role="img" aria-label={label} className="aspect-square w-full max-w-xs rounded-2xl border border-slate-600" />;
+  return <canvas ref={ref} width={420} height={420} role="img" aria-label={label} className="aspect-square w-full max-w-xs rounded border border-line" />;
 }

@@ -64,8 +64,8 @@ are not signed. So joining the words (`pain where`) reads badly. There are two w
 
 | | Offline rules (default) | AI sentences (optional) |
 |---|---|---|
-| Where | In the browser (`lib/sentence.ts`) | Backend `POST /api/sentence` → Claude (`claude-opus-5-6`) |
-| Cost / speed | Free, instant | API cost (a few tokens per sentence), about 1–3 s |
+| Where | In the browser (`lib/sentence.ts`) | Backend `POST /api/sentence` → Gemini (`gemini-flash-latest`) or Claude (`claude-opus-5-6`) |
+| Cost / speed | Free, instant | Gemini free tier or a few tokens per sentence; about 1–3 s |
 | Coverage | The hospital/bank starter vocabulary | Any combination, including new signs |
 | Data sent | Nothing | Only the sign words, e.g. `["PAIN","WHERE"]` |
 
@@ -80,24 +80,30 @@ Examples of the rules (all are unit tests in `sentence.test.ts`):
 | HELP PLEASE | I need help, please. |
 | MEDICINE WHAT | What medicine? |
 
-The transcript always shows the signs under the sentence ("Signs: PAIN WHERE · worded by AI"), so a
+The transcript always shows the signs under the sentence ("Signs: PAIN WHERE", with an "AI-worded" tag), so a
 wrong wording can be spotted and corrected.
 
 ### Turning on AI sentences
-1. Give the backend Anthropic credentials and restart it:
-   ```bash
-   ant auth login   # or set ANTHROPIC_API_KEY, ant CLI: https://platform.claude.com/docs/en/cli-sdks-libraries/cli/quickstart
-   ```
-2. `GET /api/health` now reports `"aiSentences": true`.
+1. Give the backend one AI key and restart it:
+   - Gemini: create a key at Google AI Studio (https://aistudio.google.com/apikey) and set `GEMINI_API_KEY`.
+   - Claude:
+     ```bash
+     ant auth login   # or set ANTHROPIC_API_KEY, ant CLI: https://platform.claude.com/docs/en/cli-sdks-libraries/cli/quickstart
+     ```
+2. `GET /api/health` now reports `"aiSentences": true` and `"aiProvider": "Gemini"` (or `"Claude"`).
 3. In the app: Settings → AI sentences.
 
 If the server has no credentials, is offline or the call fails, the app uses the offline rules, so the
 conversation never stops. Settings on the server:
 
-- `SIGNBRIDGE_LLM_MODEL`: model id (default `claude-opus-5-6`). That model needs an Anthropic organization
+- `SIGNBRIDGE_LLM_PROVIDER`: `auto` (default: Claude if Anthropic credentials exist, otherwise Gemini if
+  `GEMINI_API_KEY` or `GOOGLE_API_KEY` is set), `gemini`, `anthropic` or `off`.
+- `SIGNBRIDGE_GEMINI_MODEL`: Gemini model id (default `gemini-flash-latest`). If Google retires the id, the
+  server picks the newest stable Flash model from Google's model list.
+- `SIGNBRIDGE_LLM_MODEL`: Claude model id (default `claude-opus-5-6`). That model needs an Anthropic organization
   with 30-day data retention. Under zero data retention, use `claude-opus-5-5`.
 - `SIGNBRIDGE_LLM=off`: disable the feature even when credentials exist.
 
-The request asks for low effort (a short, simple task) and enables Anthropic's server-side fallback. If
+For Claude, the request asks for low effort (a short, simple task) and enables Anthropic's server-side fallback. If
 the model declines a request, the API retries it on a fallback model, and if that also fails the app
 uses the offline rules. The prompt tells the model to use only the meaning in the signs and add no facts.

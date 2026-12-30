@@ -1,15 +1,38 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, type ReactNode } from 'react';
+import type { ServerStatus } from '../App';
 import type { Settings } from '../types';
 import { percent } from '../lib/util';
 
 interface Props {
   open: boolean;
   settings: Settings;
+  server: ServerStatus;
   onChange: (patch: Partial<Settings>) => void;
   onClose: () => void;
 }
 
-export function SettingsDialog({ open, settings, onChange, onClose }: Props) {
+function Toggle({ id, checked, onChange, title, children }: { id: string; checked: boolean; onChange: (v: boolean) => void; title: string; children: ReactNode }) {
+  return (
+    <div className="flex items-start gap-3">
+      <input id={id} type="checkbox" className="mt-0.5 h-5 w-5 shrink-0" checked={checked} onChange={(e) => onChange(e.target.checked)} />
+      <label htmlFor={id}>
+        <span className="block font-semibold">{title}</span>
+        <span className="hint block">{children}</span>
+      </label>
+    </div>
+  );
+}
+
+function Section({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <section className="flex flex-col gap-4 border-t border-line pt-5 first:border-t-0 first:pt-0">
+      <h3 className="eyebrow">{title}</h3>
+      {children}
+    </section>
+  );
+}
+
+export function SettingsDialog({ open, settings, server, onChange, onClose }: Props) {
   const ref = useRef<HTMLDialogElement>(null);
   useEffect(() => {
     const d = ref.current;
@@ -20,44 +43,59 @@ export function SettingsDialog({ open, settings, onChange, onClose }: Props) {
 
   return (
     <dialog ref={ref} onClose={onClose} aria-labelledby="settings-title">
-      <div className="flex flex-col gap-5">
-        <h2 id="settings-title" className="text-2xl font-extrabold">Settings</h2>
+      <div className="flex items-center justify-between border-b border-line px-6 py-4">
+        <h2 id="settings-title" className="text-xl">Settings</h2>
+        <button type="button" className="btn-link" onClick={onClose}>Close</button>
+      </div>
 
-        <div>
-          <label htmlFor="threshold" className="text-lg font-semibold">Ask me to confirm when confidence is below {percent(settings.threshold)}</label>
-          <input id="threshold" type="range" min={0.5} max={0.95} step={0.05} value={settings.threshold} className="mt-2 w-full"
-                 onChange={(e) => onChange({ threshold: Number(e.target.value) })} />
-          <p className="text-base text-slate-300">Higher = safer (asks more often). Lower = faster.</p>
-        </div>
+      <div className="flex max-h-[70vh] flex-col gap-5 overflow-y-auto px-6 py-5">
+        <Section title="Recognition">
+          <div>
+            <label htmlFor="threshold" className="font-semibold">Confirmation threshold: {percent(settings.threshold)}</label>
+            <p className="hint">Signs recognised with less confidence than this are shown for confirmation before they are spoken. Higher is safer; lower is faster.</p>
+            <input id="threshold" type="range" min={0.5} max={0.95} step={0.05} value={settings.threshold} className="mt-2 w-full"
+                   onChange={(e) => onChange({ threshold: Number(e.target.value) })} />
+          </div>
+          <Toggle id="set-continuous" checked={settings.continuous} onChange={(v) => onChange({ continuous: v })} title="Continuous signing">
+            Read several signs made in a row without lowering the hands between them. Turn off to lower the hands after every sign.
+          </Toggle>
+          <Toggle id="set-overlay" checked={settings.overlay} onChange={(v) => onChange({ overlay: v })} title="Show landmarks">
+            Draw the detected hand, arm and face points over the camera picture.
+          </Toggle>
+        </Section>
 
-        <label className="flex items-center gap-3 text-lg"><input type="checkbox" className="h-6 w-6" checked={settings.speak} onChange={(e) => onChange({ speak: e.target.checked })} /> Read recognised signs aloud</label>
+        <Section title="Speech">
+          <Toggle id="set-speak" checked={settings.speak} onChange={(v) => onChange({ speak: v })} title="Read translations aloud">
+            Speak each signed sentence using the browser’s built-in voice.
+          </Toggle>
+          <div>
+            <label htmlFor="rate" className="font-semibold">Speaking rate: {settings.rate.toFixed(1)}×</label>
+            <input id="rate" type="range" min={0.6} max={1.4} step={0.1} value={settings.rate} className="mt-2 w-full" onChange={(e) => onChange({ rate: Number(e.target.value) })} />
+          </div>
+        </Section>
 
-        <div>
-          <label htmlFor="rate" className="text-lg font-semibold">Speaking speed: {settings.rate.toFixed(1)}×</label>
-          <input id="rate" type="range" min={0.6} max={1.4} step={0.1} value={settings.rate} className="mt-2 w-full" onChange={(e) => onChange({ rate: Number(e.target.value) })} />
-        </div>
+        <Section title="AI sentence wording">
+          <Toggle id="set-ai" checked={settings.aiSentences} onChange={(v) => onChange({ aiSentences: v })} title="Use AI to word sentences">
+            The server asks an AI model (Gemini or Claude) to turn recognised signs into natural English. Only the sign words are sent, for example “PAIN WHERE”, never video or names. Without AI, the built-in grammar rules are used.
+          </Toggle>
+          <p className={server.aiProvider ? 'notice-ok' : 'notice-info'}>
+            {server.aiProvider
+              ? `Available on this server: ${server.aiProvider}.`
+              : server.online
+                ? 'This server has no AI key configured, so the built-in grammar rules are used.'
+                : 'The server is not reachable, so the built-in grammar rules are used.'}
+          </p>
+        </Section>
 
-        <label className="flex items-center gap-3 text-lg"><input type="checkbox" className="h-6 w-6" checked={settings.overlay} onChange={(e) => onChange({ overlay: e.target.checked })} /> Show landmarks on the camera picture</label>
+        <Section title="Data sharing">
+          <Toggle id="set-consent" checked={settings.consent} onChange={(v) => onChange({ consent: v })} title="Share corrections to improve recognition">
+            When you correct a wrong sign, send the correction to the project’s server. Only landmark numbers and the correct word are sent; no video, conversation text or name. Off by default.
+          </Toggle>
+        </Section>
+      </div>
 
-        <label className="flex items-start gap-3 text-lg"><input type="checkbox" className="mt-1 h-6 w-6" checked={settings.continuous} onChange={(e) => onChange({ continuous: e.target.checked })} /> <span>Continuous signing: read several signs in a row without lowering my hands between them. Turn off if you prefer to lower your hands after every sign.</span></label>
-
-        <fieldset className="rounded-xl border border-slate-500 p-3">
-          <legend className="px-2 text-lg font-semibold">AI sentences</legend>
-          <label className="flex items-start gap-3 text-lg">
-            <input type="checkbox" className="mt-1 h-6 w-6" checked={settings.aiSentences} onChange={(e) => onChange({ aiSentences: e.target.checked })} />
-            <span>Ask the project’s server to turn my signs into natural English with AI (Claude). Only the sign words are sent (for example “PAIN WHERE”), never video or names. If the server has no AI set up, the app’s built-in grammar rules are used. Off by default.</span>
-          </label>
-        </fieldset>
-
-        <fieldset className="rounded-xl border border-slate-500 p-3">
-          <legend className="px-2 text-lg font-semibold">Help improve recognition</legend>
-          <label className="flex items-start gap-3 text-lg">
-            <input type="checkbox" className="mt-1 h-6 w-6" checked={settings.consent} onChange={(e) => onChange({ consent: e.target.checked })} />
-            <span>When I correct a wrong sign, send that correction to the project’s server. Only hand/body/face landmark numbers and the correct word are sent. No video, no conversation text, no name. Off by default.</span>
-          </label>
-        </fieldset>
-
-        <div className="flex justify-end"><button className="btn-primary" onClick={onClose}>Done</button></div>
+      <div className="flex justify-end border-t border-line px-6 py-4">
+        <button type="button" className="btn-primary" onClick={onClose}>Done</button>
       </div>
     </dialog>
   );
