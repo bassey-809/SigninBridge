@@ -46,6 +46,19 @@ which removes jumps between signs and tracking jitter.
 Tracked depth is the weakest part of the data: body depth is scaled by 0.35 and capped, and the head
 follows the face at 60%. Unit tests: `src/lib/retarget.test.ts`.
 
+## 2b. Looking alive (`frontend/src/lib/avatarLife.ts`)
+
+- **Facial grammar.** WH-questions (WHERE, WHAT, WHO, WHY, HOW, WHEN, WHICH) lower the eyebrows and
+  narrow the eyes for the whole question; yes/no questions raise the eyebrows. Some signs carry their
+  own expression: PAIN, SICK and SORRY look concerned, HELLO and THANK-YOU smile. The question type
+  comes from the reply's question mark and its signs.
+- **Blinking** every 2–6 seconds at a random interval, **breathing** (a small chest movement about 15
+  times a minute), a slow **head sway** while idle, and small **glances** away and back.
+- Uses the model's 52 ARKit facial blend shapes. The scene is drawn at up to 40 frames per second.
+- Not yet: mouthing English words while signing (the model has mouth shapes for it), and shoulder
+  and body movement for role shift. The expressions follow basic, documented ASL rules and should be
+  reviewed by a Deaf signer.
+
 ## 3. The 3D model
 
 `frontend/public/avatar/avatar.glb` is the MakeHuman (MPFB) character from the open-source TalkingHead
@@ -66,8 +79,7 @@ To use another model: export a humanoid as `.glb` with a Mixamo-style skeleton (
 ## 4. Limits
 
 - 23 signs have motion. Other words show a caption card or are fingerspelled; letters have no motion.
-- Signs are joined one after another; real signing blends them and uses facial grammar (eyebrows,
-  mouth shapes), which the avatar does not do yet. The model has facial blend shapes that could be
-  used for this.
+- Signs are joined one after another; real signing blends them. Facial grammar covers question
+  eyebrows and a few sign expressions only (section 2b).
 - Each sign is one person's recording, so its speed and size are that person's.
 - The motions should be reviewed by a fluent Deaf signer before real use.

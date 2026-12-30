@@ -3,6 +3,7 @@ import { CARD_MS, LETTER_MS, SIGN_MS } from '../config';
 import { interpolateFrame } from '../lib/features';
 import type { PlayItem } from '../types';
 import { AvatarCanvas } from './AvatarCanvas';
+import { sentenceType } from '../lib/avatarLife';
 
 export interface PlayRequest { key: number; items: PlayItem[]; text?: string }
 
@@ -59,6 +60,7 @@ export function AvatarPanel({ request, use3d = true }: { request: PlayRequest | 
   const items = request?.items ?? [];
   const current = index >= 0 && index < items.length ? items[index] : null;
   const showCard = current !== null && current.frames === null;
+  const sentence = request ? sentenceType(request.text ?? "", request.items.map((it) => it.gloss)) : null;
 
   return (
     <section aria-labelledby="avatar-title" className="panel flex flex-col">
@@ -78,7 +80,8 @@ export function AvatarPanel({ request, use3d = true }: { request: PlayRequest | 
           {use3d && !failed3d ? (
             <Fallback fallback={<AvatarCanvas frame={frame} label="Avatar performing the signs" />} onError={() => setFailed3d('The 3D avatar could not be loaded')}>
               <Suspense fallback={<AvatarCanvas frame={frame} label="Avatar performing the signs" />}>
-                <Avatar3D frame={frame} label="Avatar performing the signs" onError={setFailed3d} />
+                <Avatar3D frame={frame} label="Avatar performing the signs" onError={setFailed3d}
+                  gloss={current?.frames ? current.gloss : null} sentence={sentence} />
               </Suspense>
             </Fallback>
           ) : <AvatarCanvas frame={frame} label="Avatar performing the signs" />}
