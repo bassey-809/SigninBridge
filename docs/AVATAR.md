@@ -34,17 +34,32 @@ Check the current library: `npx vite-node scripts/build-avatar-library.ts -- --c
 
 Signs saved on the server (Collect page → "Use as the avatar animation") replace the built-in ones.
 
-## 2. How the 3D human moves (`frontend/src/lib/retarget.ts`)
+## 2. How the 3D human moves (`frontend/src/lib/retarget.ts`, `frontend/src/lib/motion.ts`)
 
-Every frame starts from the model's rest pose. Each bone is then turned, parent first, so it points
-the same way as the matching segment between two tracked points: upper arm = shoulder → elbow,
-forearm = elbow → wrist, and three segments per finger. The hand's roll comes from the line across
-the knuckles (index → little finger), and the head follows the eyes and lips. Only directions are
-used, so the model keeps its own proportions. Joints ease towards each new pose (time constant 60 ms),
-which removes jumps between signs and tracking jitter.
+**Cleaning the recording** (`motion.ts`, once per sign before it plays):
+- a hand or the face the tracker lost for a few frames is filled in from the frames around the gap
+  (at the start or end of a clip it is held for at most 4 frames);
+- a small zero-phase Gaussian filter (σ = 1.1 frames) removes webcam jitter without delaying the motion;
+- between recorded frames the pose follows a Catmull-Rom curve, so speed changes smoothly;
+- between two signs the avatar moves straight from the end of one into the start of the next
+  (280 ms, eased in and out) instead of dropping its arms between words.
+
+**Posing the body** (`retarget.ts`, every frame, starting from the rest pose):
+- *Arms are solved like real arms (two-bone IK).* The wrist goes in the tracked direction from the
+  shoulder, at the tracked fraction of full arm length (30–97%, so the elbow never locks straight).
+  The elbow comes from the law of cosines and points where the tracked elbow points, steered towards
+  a natural direction (down, out to the side, slightly back), so it never flips inwards.
+- *Hands stay out of the body.* A target inside the chest (a rounded shape in front of the chest
+  bone) or the head is pushed to its surface.
+- *Human joint ranges.* The wrist bends at most 80° from the forearm. Finger joints bend towards the
+  palm only within real ranges (knuckle −20° to 90° with ±25° spread; middle joint −5° to 110°; end
+  joint −10° to 80°; no sideways bend past the knuckle). A tightly curled finger that tracks as bent
+  past 180° counts as fully curled, not straight. The thumb is not limited.
+- The hand's roll comes from the line across the knuckles, and the head follows the eyes and lips.
+  Joints then ease towards each new pose (time constant 60 ms).
 
 Tracked depth is the weakest part of the data: body depth is scaled by 0.35 and capped, and the head
-follows the face at 60%. Unit tests: `src/lib/retarget.test.ts`.
+follows the face at 60%. Unit tests: `src/lib/retarget.test.ts`, `src/lib/motion.test.ts`.
 
 ## 2b. Looking alive (`frontend/src/lib/avatarLife.ts`)
 
@@ -79,7 +94,10 @@ To use another model: export a humanoid as `.glb` with a Mixamo-style skeleton (
 ## 4. Limits
 
 - 23 signs have motion. Other words show a caption card or are fingerspelled; letters have no motion.
-- Signs are joined one after another; real signing blends them. Facial grammar covers question
-  eyebrows and a few sign expressions only (section 2b).
+- Signs are joined by a straight eased movement; real signers also change how each sign starts and
+  ends depending on its neighbours. Facial grammar covers question eyebrows and a few sign
+  expressions only (section 2b).
+- Motion comes from ordinary webcam tracking, not motion capture, so it will never look exactly like
+  a person: the joint limits and smoothing remove the worst errors, not all of them.
 - Each sign is one person's recording, so its speed and size are that person's.
 - The motions should be reviewed by a fluent Deaf signer before real use.

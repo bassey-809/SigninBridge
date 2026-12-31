@@ -1,6 +1,6 @@
 import { Component, Suspense, lazy, useEffect, useState, type ReactNode } from 'react';
 import { CARD_MS, LETTER_MS, SIGN_MS } from '../config';
-import { interpolateFrame } from '../lib/features';
+import { prepareClip, sampleClip, transition } from '../lib/motion';
 import type { PlayItem } from '../types';
 import { AvatarCanvas } from './AvatarCanvas';
 import { sentenceType } from '../lib/avatarLife';
@@ -32,9 +32,11 @@ export function AvatarPanel({ request, use3d = true }: { request: PlayRequest | 
   useEffect(() => {
     if (!request || request.items.length === 0) { setFrame(null); setIndex(-1); return; }
     const items = request.items;
+    // Smooth each recorded sign once (fill tracking gaps, remove jitter) before playing it.
+    const clips = items.map((it) => (it.frames ? prepareClip(it.frames) : null));
     const k = slow ? 1.7 : 1;
     const durations = items.map((it) => (it.frames ? SIGN_MS : it.kind === 'letter' ? LETTER_MS : CARD_MS) * k);
-    const gap = 200 * k;
+    const gap = 280 * k; // time to move from one sign into the next
     const starts: number[] = [];
     let total = 0;
     for (const d of durations) { starts.push(total); total += d + gap; }
@@ -49,8 +51,13 @@ export function AvatarPanel({ request, use3d = true }: { request: PlayRequest | 
       while (i > 0 && starts[i] > t) i--;
       if (i !== shown) { shown = i; setIndex(i); }
       const progress = (t - starts[i]) / durations[i];
-      const frames = items[i].frames;
-      setFrame(frames ? interpolateFrame(frames, Math.min(progress, 1) * (frames.length - 1)) : null);
+      const clip = clips[i], next = clips[i + 1];
+      if (clip && progress > 1 && next) {
+        // Between two signs: move straight from the end of this one into the start of the next.
+        setFrame(transition(clip[clip.length - 1], next[0], (t - starts[i] - durations[i]) / gap));
+      } else {
+        setFrame(clip ? sampleClip(clip, Math.min(progress, 1) * (clip.length - 1)) : null);
+      }
       raf = requestAnimationFrame(tick);
     };
     raf = requestAnimationFrame(tick);

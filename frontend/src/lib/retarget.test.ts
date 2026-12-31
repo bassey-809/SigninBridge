@@ -1,7 +1,7 @@
 import { Bone, Group, Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
 import { BLOCKS, FEATURE_DIM } from '../config';
-import { POSE_Z_SCALE, applyFrame, boneKey, buildRig, type Rig } from './retarget';
+import { FINGER_LIMITS, POSE_Z_SCALE, applyFrame, boneKey, buildRig, clampAngle, limitAngle, limitJoint, solveElbow, type Rig } from './retarget';
 import { REST_FRAME } from './features';
 
 /** A small T-pose skeleton with Mixamo names: arms along x, fingers along x, head up. */
@@ -59,16 +59,64 @@ describe('retarget', () => {
     expect(buildRig(new Group())).toBeNull();
   });
 
-  it('points upper arms and forearms along the tracked segments, each side to its own arm', () => {
+  it('puts each wrist where the tracked wrist is, seen from the shoulder, without straightening the elbow fully', () => {
     const rig = makeRig();
     const f = new Array<number>(FEATURE_DIM).fill(0);
-    const pose: [number, number, number][] = [[0, -0.9, 0], [0.5, 0, 0], [-0.5, 0, 0], [0.9, 0.6, 0], [-0.6, 1, 0], [0.3, 0.2, -2], [-0.65, 2, 0]];
+    const pose: [number, number, number][] = [[0, -0.9, 0], [0.5, 0, 0], [-0.5, 0, 0], [0.9, 0.6, 0], [-0.9, 0.4, 0], [0.3, 0.2, -2], [-0.6, -0.4, 0]];
     pose.forEach(([x, y, z], i) => { f[i * 3] = x; f[i * 3 + 1] = y; f[i * 3 + 2] = z; });
     applyFrame(rig, f);
-    expect(dir(rig, 'LeftArm', 'LeftForeArm').distanceTo(scene(0.4, 0.6))).toBeLessThan(1e-6);
-    expect(dir(rig, 'RightArm', 'RightForeArm').distanceTo(scene(-0.1, 1))).toBeLessThan(1e-6);
-    // left forearm reaches forward: body depth is scaled down by POSE_Z_SCALE
-    expect(dir(rig, 'LeftForeArm', 'LeftHand').distanceTo(scene(-0.6, -0.4, -2 * POSE_Z_SCALE))).toBeLessThan(1e-6);
+    const at = (k: string) => rig.bones.get(k)!.getWorldPosition(new Vector3());
+    // left hand reaches forward: body depth is scaled down by POSE_Z_SCALE
+    expect(at('LeftHand').sub(at('LeftArm')).normalize().distanceTo(scene(-0.2, 0.2, -2 * POSE_Z_SCALE))).toBeLessThan(1e-3);
+    expect(at('RightHand').sub(at('RightArm')).normalize().distanceTo(scene(-0.1, -0.4))).toBeLessThan(1e-3);
+    // the right elbow points out to the side, like the tracked one, not in across the body
+    expect(at('RightForeArm').x).toBeLessThan(at('RightArm').x);
+    for (const side of ['Left', 'Right']) {
+      const bend = at(`${side}ForeArm`).sub(at(`${side}Arm`)).angleTo(at(`${side}Hand`).sub(at(`${side}ForeArm`)));
+      expect(bend).toBeGreaterThan(0.1);
+    }
+  });
+
+  it('keeps the hand out of the chest', () => {
+    const rig = makeRig();
+    const f = new Array<number>(FEATURE_DIM).fill(0);
+    // left wrist tracked behind the body, in the middle of the chest
+    const pose: [number, number, number][] = [[0, -0.9, 0], [0.5, 0, 0], [-0.5, 0, 0], [0.4, 0.5, 0], [-0.9, 1, 0], [0, 0.5, 1], [-0.9, 2, 0]];
+    pose.forEach(([x, y, z], i) => { f[i * 3] = x; f[i * 3 + 1] = y; f[i * 3 + 2] = z; });
+    applyFrame(rig, f);
+    const hand = rig.bones.get('LeftHand')!.getWorldPosition(new Vector3());
+    const chest = rig.bones.get('Spine')!.getWorldPosition(new Vector3());
+    expect(hand.z).toBeGreaterThan(chest.z + 0.1);
+  });
+
+  it('solves the elbow with the law of cosines', () => {
+    const s = new Vector3(0, 0, 0), w = new Vector3(0.4, 0, 0);
+    const e = solveElbow(s, w, 0.3, 0.3, new Vector3(0, -1, 0));
+    expect(e.distanceTo(s)).toBeCloseTo(0.3, 6);
+    expect(e.distanceTo(w)).toBeCloseTo(0.3, 6);
+    expect(e.y).toBeLessThan(0);
+  });
+
+  it('never bends a finger backwards or sideways at the middle joint', () => {
+    const parent = new Vector3(0, 1, 0), palm = new Vector3(0, 0, 1);
+    const back = limitJoint(new Vector3(0, 0.5, -1), parent, palm, FINGER_LIMITS[1]);
+    expect(back.angleTo(parent)).toBeLessThan(6 * Math.PI / 180);
+    const curl = limitJoint(new Vector3(0, 0.5, 1), parent, palm, FINGER_LIMITS[1]);
+    expect(curl.distanceTo(new Vector3(0, 0.5, 1).normalize())).toBeLessThan(1e-9);
+    const sideways = limitJoint(new Vector3(1, 1, 0), parent, palm, FINGER_LIMITS[1]);
+    expect(Math.abs(sideways.x)).toBeLessThan(1e-9);
+  });
+
+  it('reads a finger bent past 180 degrees as fully curled, not straight', () => {
+    const d = Math.PI / 180;
+    expect(clampAngle(-160 * d, -5 * d, 110 * d)).toBeCloseTo(110 * d, 9);
+    expect(clampAngle(-30 * d, -5 * d, 110 * d)).toBeCloseTo(-5 * d, 9);
+    expect(clampAngle(50 * d, -5 * d, 110 * d)).toBeCloseTo(50 * d, 9);
+  });
+
+  it('limits how far the wrist bends', () => {
+    const out = limitAngle(new Vector3(0, -1, 0), new Vector3(1, 0, 0), 80);
+    expect(out.angleTo(new Vector3(1, 0, 0))).toBeCloseTo(80 * Math.PI / 180, 6);
   });
 
   it('shapes the hand: fingers follow the landmarks and the palm faces the right way', () => {

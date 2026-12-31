@@ -132,6 +132,112 @@ function roll(bone: Bone, axisChild: Object3D, a: Object3D, b: Object3D, target:
   rotateWorld(bone, _q.setFromAxisAngle(axis, angle));
 }
 
+// ------------------------------------------------------------------------------------- human limits
+/** Elbow bend is solved like a real arm (two-bone IK) from where the wrist is, not copied joint by joint. */
+export const REACH_MIN = 0.3;      // fraction of full arm length: the hand cannot come closer to the shoulder
+export const REACH_MAX = 0.97;     // never lock the elbow completely straight
+/** The hand stays at least this far (shoulder widths) in front of the chest bone, and out of the head. */
+export const CHEST_CLEARANCE = 0.42;
+export const HEAD_RADIUS = 0.42;
+/** Half the chest's width (shoulder widths); the chest is rounded, so the clearance shrinks towards the sides. */
+export const CHEST_HALF_WIDTH = 0.38;
+/** Largest bend between forearm and hand (degrees). */
+export const WRIST_MAX_DEG = 80;
+/**
+ * Finger joint ranges (degrees): flex towards the palm is positive, sideways spread only at the knuckle.
+ * Real fingers barely bend backwards and their middle and end joints do not move sideways.
+ */
+export const FINGER_LIMITS = [
+  { flexMin: -20, flexMax: 90, spread: 25 },   // knuckle
+  { flexMin: -5, flexMax: 110, spread: 0 },    // middle joint
+  { flexMin: -10, flexMax: 80, spread: 0 },    // end joint
+] as const;
+
+const DEG = Math.PI / 180;
+const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
+const worldPos = (o: Object3D) => o.getWorldPosition(new Vector3());
+
+/**
+ * Keep a direction within human joint range. `parent` is the previous segment's direction and `palm`
+ * points out of the palm; the result bends between flexMin and flexMax towards the palm, with at most
+ * `spread` degrees sideways.
+ */
+export function limitJoint(target: Vector3, parent: Vector3, palm: Vector3, lim: { flexMin: number; flexMax: number; spread: number }): Vector3 {
+  const p = parent.clone().normalize();
+  const n = palm.clone().projectOnPlane(p);
+  if (n.lengthSq() < 1e-10 || target.lengthSq() < 1e-12) return target.clone();
+  n.normalize();
+  const side = new Vector3().crossVectors(p, n);
+  const t = target.clone().normalize();
+  const flex = clampAngle(Math.atan2(t.dot(n), t.dot(p)), lim.flexMin * DEG, lim.flexMax * DEG);
+  const spread = clamp(Math.asin(clamp(t.dot(side), -1, 1)), -lim.spread * DEG, lim.spread * DEG);
+  return p.multiplyScalar(Math.cos(flex)).addScaledVector(n, Math.sin(flex))
+    .multiplyScalar(Math.cos(spread)).addScaledVector(side, Math.sin(spread));
+}
+
+/**
+ * Clamp an angle to [lo, hi], going to whichever end is nearer around the circle. A tightly curled finger
+ * often reads as bent past 180 degrees (e.g. -160); that is nearer "fully curled" than "straight".
+ */
+export function clampAngle(a: number, lo: number, hi: number): number {
+  if (a >= lo && a <= hi) return a;
+  const dist = (x: number, y: number) => { const d = Math.abs(x - y) % (2 * Math.PI); return Math.min(d, 2 * Math.PI - d); };
+  return dist(a, hi) <= dist(a, lo) ? hi : lo;
+}
+
+/** Turn `dir` towards `from` until the angle between them is at most `maxDeg`. */
+export function limitAngle(dir: Vector3, from: Vector3, maxDeg: number): Vector3 {
+  const a = from.clone().normalize(), b = dir.clone().normalize();
+  const angle = a.angleTo(b);
+  if (angle <= maxDeg * DEG) return dir.clone();
+  const axis = new Vector3().crossVectors(a, b);
+  if (axis.lengthSq() < 1e-12) return dir.clone();
+  return a.applyAxisAngle(axis.normalize(), maxDeg * DEG);
+}
+
+/**
+ * Where the elbow goes when the shoulder is at `s`, the wrist must reach `w`, the segments are `l1` and
+ * `l2` long, and the elbow should point towards `pole` (law of cosines).
+ */
+export function solveElbow(s: Vector3, w: Vector3, l1: number, l2: number, pole: Vector3): Vector3 {
+  const d = w.clone().sub(s);
+  const dist = clamp(d.length(), Math.abs(l1 - l2) + 1e-6, l1 + l2 - 1e-6);
+  d.normalize();
+  const a = (l1 * l1 - l2 * l2 + dist * dist) / (2 * dist);
+  const h = Math.sqrt(Math.max(0, l1 * l1 - a * a));
+  let up = pole.clone().projectOnPlane(d);
+  if (up.lengthSq() < 1e-10) up = new Vector3(0, -1, 0).projectOnPlane(d);
+  if (up.lengthSq() < 1e-10) up = new Vector3(0, 0, -1).projectOnPlane(d);
+  return s.clone().addScaledVector(d, a).addScaledVector(up.normalize(), h);
+}
+
+/** Push a hand target out of the chest and the head (model space). */
+function avoidBody(rig: Rig, target: Vector3, shoulderWidth: number): Vector3 {
+  const t = target.clone();
+  const chestBone = rig.bones.get('Spine2') ?? rig.bones.get('Spine1') ?? rig.bones.get('Spine');
+  const head = rig.bones.get('Head')!;
+  const headPos = worldPos(head);
+  if (chestBone) {
+    const chest = worldPos(chestBone);
+    const hips = rig.bones.get('Hips');
+    const bottom = hips ? worldPos(hips).y : chest.y - 2 * shoulderWidth;
+    const centreX = (worldPos(rig.bones.get('LeftArm')!).x + worldPos(rig.bones.get('RightArm')!).x) / 2;
+    const across = Math.abs(t.x - centreX) / (CHEST_HALF_WIDTH * shoulderWidth);
+    if (across < 1 && t.y > bottom && t.y < headPos.y) {
+      const front = chest.z + CHEST_CLEARANCE * shoulderWidth * Math.sqrt(1 - across * across);
+      if (t.z < front) t.z = front;
+    }
+  }
+  const centre = headPos.clone().add(new Vector3(0, 0.25 * shoulderWidth, 0.1 * shoulderWidth));
+  const off = t.clone().sub(centre);
+  const r = HEAD_RADIUS * shoulderWidth;
+  if (off.length() < r) {
+    if (off.lengthSq() < 1e-10) off.set(0, 0, 1);
+    t.copy(centre.addScaledVector(off.normalize(), r));
+  }
+  return t;
+}
+
 function poseArm(rig: Rig, f: number[], side: Side): void {
   const get = (k: string) => rig.bones.get(`${side}${k}`);
   const end = (k: string): Object3D | undefined => get(k) ?? rig.tips.get(`${side}${k}`);
@@ -142,22 +248,53 @@ function poseArm(rig: Rig, f: number[], side: Side): void {
   // The hand tracker places the wrist more precisely than the body tracker; keep the body's depth.
   const wrist = pts ? new Vector3(pts[0].x, pts[0].y, wristPose.z) : wristPose;
 
-  aim(arm, fore, elbow.clone().sub(shoulder));
-  aim(fore, hand, wrist.clone().sub(elbow));
+  // Arm: where should the wrist be, relative to this model's shoulder and arm length?
+  const s = worldPos(arm), e0 = worldPos(fore), w0 = worldPos(hand);
+  const l1 = e0.distanceTo(s), l2 = w0.distanceTo(e0);
+  const sw = worldPos(rig.bones.get('LeftArm')!).distanceTo(worldPos(rig.bones.get('RightArm')!)) || l1;
+  const tracked = wrist.clone().sub(shoulder);
+  const trackedLen = elbow.distanceTo(shoulder) + wrist.distanceTo(elbow);
+  const reach = clamp(trackedLen > 1e-6 ? tracked.length() / trackedLen : REACH_MAX, REACH_MIN, REACH_MAX);
+  const dir = tracked.lengthSq() > 1e-12 ? tracked.normalize() : new Vector3(0, -1, 0);
+  let target = s.clone().addScaledVector(dir, reach * (l1 + l2));
+  target = avoidBody(rig, target, sw);
+  // Elbow direction: the tracked elbow, steered towards a natural one (down, out to the side, slightly back).
+  const outward = side === 'Left' ? 1 : -1;      // the model's left arm points towards +x
+  const natural = new Vector3(0.45 * outward, -1, -0.3).normalize();
+  const reachDir = target.clone().sub(s).normalize();
+  const seen = elbow.clone().sub(shoulder).projectOnPlane(dir);
+  const pole = natural.clone().projectOnPlane(reachDir).normalize();
+  if (seen.lengthSq() > 1e-8) {
+    seen.normalize();
+    pole.add(seen.multiplyScalar(seen.dot(pole) > -0.2 ? 1.5 : 0.3)).normalize();
+  }
+  const e = solveElbow(s, target, l1, l2, pole);
+  aim(arm, fore, e.clone().sub(s));
+  aim(fore, hand, target.clone().sub(worldPos(fore)));
   if (!pts) return;                                // hand not tracked: keep the rest hand shape
 
+  // Hand: point and roll it like the tracked palm, within the wrist's range.
+  const forearmDir = worldPos(hand).sub(worldPos(fore));
   const middle = get('HandMiddle1'), index = get('HandIndex1'), pinky = get('HandPinky1');
-  if (middle) aim(hand, middle, pts[9].clone().sub(pts[0]));
+  if (middle) aim(hand, middle, limitAngle(pts[9].clone().sub(pts[0]), forearmDir, WRIST_MAX_DEG));
   if (middle && index && pinky) roll(hand, middle, index, pinky, pts[17].clone().sub(pts[5]));
 
+  // Fingers: follow the tracked joints, but only bend the way real fingers can. The palm normal's sign
+  // differs between the hands because one is the mirror image of the other.
+  const palm = new Vector3().crossVectors(pts[5].clone().sub(pts[0]), pts[17].clone().sub(pts[0]))
+    .multiplyScalar(side === 'Left' ? -1 : 1);
   for (const finger of FINGERS) {
     const base = FINGER_BASE[finger];
+    let parent = pts[base].clone().sub(pts[0]);
     for (let seg = 1; seg <= 3; seg++) {
       const bone = get(`Hand${finger}${seg}`), child = end(`Hand${finger}${seg + 1}`);
       if (!bone || !child) break;
       // Thumb bones start at its base joint (landmark 1); other fingers at the knuckle (5, 9, 13, 17).
       const from = base + seg - 1;
-      aim(bone, child, pts[from + 1].clone().sub(pts[from]));
+      const seg3d = pts[from + 1].clone().sub(pts[from]);
+      const want = finger === 'Thumb' ? seg3d : limitJoint(seg3d, parent, palm, FINGER_LIMITS[seg - 1]);
+      aim(bone, child, want);
+      parent = want;
     }
   }
 }
