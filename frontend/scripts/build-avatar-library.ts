@@ -4,10 +4,15 @@
  * For each sign, stage 1 ranked the clean training recordings from most to least typical. Here the
  * recognition model checks them in that order, and the first one it recognises as the right sign with
  * at least MIN_CONFIDENCE is kept, so the avatar never performs a recording the system itself would
- * misread. If none reaches it, the candidate with the highest score for its own sign is kept and flagged.
+ * misread. If none reaches it, the candidate with the highest score for its own sign is kept as "weak"
+ * when it is still recognised as itself with at least MIN_KEEP; otherwise the sign gets no motion (the
+ * avatar shows a caption card for it).
+ *
+ * Output: public/signs/index.json (the list of signs, loaded when the app starts) and one file per sign,
+ * public/signs/motion/<GLOSS>.json, downloaded only when the avatar performs that sign.
  *
  * Usage (from frontend/):
- *   npx vite-node scripts/build-avatar-library.ts            # writes public/signs/library.json
+ *   npx vite-node scripts/build-avatar-library.ts            # writes public/signs/
  *   npx vite-node scripts/build-avatar-library.ts -- --check # only checks the existing library
  * Exits with code 1 if any sign in the result is not recognised as itself.
  */
@@ -15,8 +20,11 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 const MIN_CONFIDENCE = 0.9;
+const MIN_KEEP = 0.6;
 const CANDIDATES = path.resolve('../training/artifacts/avatar_candidates.json');
-const OUT = path.resolve('public/signs/library.json');
+const DIR = path.resolve('public/signs');
+const INDEX = path.join(DIR, 'index.json');
+const MOTION = path.join(DIR, 'motion');
 const checkOnly = process.argv.includes('--check');
 
 type TF = typeof import('@tensorflow/tfjs');
@@ -39,11 +47,13 @@ const classify = (seqs: number[][][]): number[][] => {
 const top = (p: number[]) => { const i = p.indexOf(Math.max(...p)); return { gloss: labels[i], prob: p[i] }; };
 
 const candidates: Record<string, number[][][]> = checkOnly
-  ? Object.fromEntries(Object.entries(JSON.parse(fs.readFileSync(OUT, 'utf8')).signs as Record<string, number[][]>).map(([g, f]) => [g, [f]]))
+  ? Object.fromEntries((JSON.parse(fs.readFileSync(INDEX, 'utf8')).signs as string[])
+    .map((g) => [g, [JSON.parse(fs.readFileSync(path.join(MOTION, `${g}.json`), 'utf8')).frames]]))
   : JSON.parse(fs.readFileSync(CANDIDATES, 'utf8'));
 
 const signs: Record<string, number[][]> = {};
 let wrong = 0;
+const dropped: string[] = [];
 for (const [gloss, list] of Object.entries(candidates)) {
   const probs = classify(list);
   const own = probs.map((p) => p[labels.indexOf(gloss)]);
@@ -51,21 +61,29 @@ for (const [gloss, list] of Object.entries(candidates)) {
   const confident = pick >= 0;
   if (!confident) pick = own.indexOf(Math.max(...own));
   const t = top(probs[pick]);
-  if (t.gloss !== gloss) wrong++;
-  signs[gloss] = list[pick];
-  console.log(`${t.gloss === gloss ? (confident ? 'ok   ' : 'weak ') : 'WRONG'} ${gloss.padEnd(12)} candidate ${String(pick + 1).padStart(2)}/${list.length}  recognised as ${t.gloss} ${(t.prob * 100).toFixed(0)}%`);
+  const good = t.gloss === gloss && own[pick] >= MIN_KEEP;
+  if (!good && checkOnly) wrong++;
+  if (good) signs[gloss] = list[pick];
+  else dropped.push(gloss);
+  const status = good ? (confident ? 'ok   ' : 'weak ') : checkOnly ? 'WRONG' : 'drop ';
+  console.log(`${status} ${gloss.padEnd(14)} candidate ${String(pick + 1).padStart(2)}/${list.length}  recognised as ${t.gloss} ${(t.prob * 100).toFixed(0)}%`);
 }
 
 if (!checkOnly) {
-  fs.mkdirSync(path.dirname(OUT), { recursive: true });
-  fs.writeFileSync(OUT, JSON.stringify({
-    version: 1,
+  fs.rmSync(MOTION, { recursive: true, force: true });
+  fs.mkdirSync(MOTION, { recursive: true });
+  for (const [gloss, frames] of Object.entries(signs)) {
+    fs.writeFileSync(path.join(MOTION, `${gloss}.json`), JSON.stringify({ gloss, frames }));
+  }
+  fs.writeFileSync(INDEX, JSON.stringify({
+    version: 2,
     source: 'One recording per sign from the training data (Kaggle Google ASL Signs, ASL Citizen and WLASL landmarks, never video): '
       + 'the most typical clean recording that the recognition model identifies correctly. '
       + 'Built by training/build_avatar_library.py and frontend/scripts/build-avatar-library.ts.',
-    signs,
+    signs: Object.keys(signs).sort(),
   }));
-  console.log(`wrote ${OUT} (${Math.round(fs.statSync(OUT).size / 1024)} KB)`);
+  fs.rmSync(path.join(DIR, 'library.json'), { force: true });   // the single-file format used before version 2
+  console.log(`wrote ${INDEX} and ${Object.keys(signs).length} motion files; no motion for: ${dropped.join(' ') || '-'}`);
 }
 console.log(`${Object.keys(signs).length - wrong}/${Object.keys(signs).length} recognised as themselves`);
 process.exit(wrong ? 1 : 0);

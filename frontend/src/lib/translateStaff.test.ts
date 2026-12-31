@@ -39,3 +39,29 @@ describe('translateStaff', () => {
     expect(spy).not.toHaveBeenCalled();
   });
 });
+
+describe('planSigns with built-in signs not downloaded yet', () => {
+  it('shows a card for a sign whose motion is not loaded, and plays it once loaded', async () => {
+    const { planSigns } = await import('./gloss');
+    const tokens = [{ gloss: 'HOW', known: false }];
+    expect(planSigns(tokens, { HOW: [] })).toEqual([{ kind: 'sign', gloss: 'HOW', caption: 'HOW', frames: null }]);
+    const frames = [[1, 2, 3]];
+    expect(planSigns(tokens, { HOW: frames })[0].frames).toBe(frames);
+  });
+});
+
+describe('withFrames', () => {
+  afterEach(() => vi.unstubAllGlobals());
+  it('downloads only the built-in signs that are needed and not loaded yet', async () => {
+    const { withFrames } = await import('./api');
+    const fetchMock = vi.fn(async (url: string) => ({ ok: true, json: async () => ({ frames: [[url.includes('HOW') ? 7 : 0]] }) }));
+    vi.stubGlobal('fetch', fetchMock);
+    const lib = { HOW: [] as number[][], YES: [[1]], NO: [] as number[][] };
+    const out = await withFrames(lib, ['HOW', 'YES', 'HOW', 'OTHER']);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(out.HOW).toEqual([[7]]);
+    expect(out.YES).toEqual([[1]]);
+    expect(out.NO).toEqual([]);           // not needed: left for later
+    expect(lib.HOW).toEqual([]);          // the original is not changed
+  });
+});

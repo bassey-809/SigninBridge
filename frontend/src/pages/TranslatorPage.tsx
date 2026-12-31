@@ -8,7 +8,7 @@ import { Transcript } from '../components/Transcript';
 import { WebcamPanel } from '../components/WebcamPanel';
 import { STARTER_VOCAB, UTTERANCE_IDLE_MS, glossToText } from '../config';
 import { useRecognizer, useSignRecognition } from '../hooks/useRecognizer';
-import { api } from '../lib/api';
+import { api, withFrames } from '../lib/api';
 import { planSigns, translateStaff } from '../lib/gloss';
 import { buildSentence, ruleSentence } from '../lib/sentence';
 import { stt, translator, tts } from '../lib/services';
@@ -100,7 +100,9 @@ export default function TranslatorPage({ settings, packs, library }: Props) {
     const clean = text.trim();
     if (!clean) return;
     const { tokens, source } = await translateStaff(clean, allPhrases, library, settings.aiSentences, translator);
-    const items = planSigns(tokens, library);
+    // Download the motion of the signs in this sentence (and letters, for fingerspelling) before playing.
+    const letters = tokens.flatMap((t) => [...t.gloss].map((ch) => `FS-${ch}`));
+    const items = planSigns(tokens, await withFrames(library, [...tokens.map((t) => t.gloss), ...letters]));
     setTranscript((t) => [...t, { id: uid(), side: 'staff', text: clean, time: Date.now(), gloss: tokens.map((x) => x.gloss), items, source }]);
     setPlay({ key: Date.now(), items, text: clean });
   };
@@ -118,10 +120,11 @@ export default function TranslatorPage({ settings, packs, library }: Props) {
 
   // ---- testing tools (simulate recognition without a model) --------------------------------------
   const [demoGloss, setDemoGloss] = useState('PAIN');
-  const simulate = (confidence: number) => {
+  const simulate = async (confidence: number) => {
+    const lib = await withFrames(library, [demoGloss]);
     const others = vocabulary.filter((g) => g !== demoGloss).slice(0, 2);
     const preds: Prediction[] = [{ gloss: demoGloss, confidence }, ...others.map((g, i) => ({ gloss: g, confidence: (1 - confidence) / (i + 2) }))];
-    handlePrediction(preds, library[demoGloss] ?? Array.from({ length: 30 }, () => new Array<number>(180).fill(0)), 0);
+    handlePrediction(preds, lib[demoGloss]?.length ? lib[demoGloss] : Array.from({ length: 30 }, () => new Array<number>(180).fill(0)), 0);
   };
 
   const last = utterance[utterance.length - 1];
@@ -201,8 +204,8 @@ export default function TranslatorPage({ settings, packs, library }: Props) {
             <select id="demo-sign" className="field !w-auto" value={demoGloss} onChange={(e) => setDemoGloss(e.target.value)}>
               {vocabulary.map((g) => <option key={g} value={g}>{glossToText(g)}</option>)}
             </select>
-            <button className="btn-secondary" onClick={() => simulate(0.92)}>Simulate 92% (speaks)</button>
-            <button className="btn-secondary" onClick={() => simulate(0.55)}>Simulate 55% (asks first)</button>
+            <button className="btn-secondary" onClick={() => void simulate(0.92)}>Simulate 92% (speaks)</button>
+            <button className="btn-secondary" onClick={() => void simulate(0.55)}>Simulate 55% (asks first)</button>
           </div>
           <p className="hint">For demonstrations without a camera. These are not real recognitions.</p>
         </div>

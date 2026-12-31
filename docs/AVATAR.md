@@ -6,8 +6,10 @@ or the browser has no WebGL.
 
 ## 1. Where the motion comes from
 
-`frontend/public/signs/library.json` holds one recording for each of the 23 signs the recogniser
-knows. A recording is 30 frames of the same 180 landmark numbers the recogniser reads (arms, both
+`frontend/public/signs/` holds one recording for each sign the avatar can perform:
+`index.json` lists the signs (loaded when the app starts, a few KB) and `motion/<GLOSS>.json` holds
+one sign's recording, downloaded only when the avatar performs that sign (`withFrames` in
+`frontend/src/lib/api.ts`), so phones do not download hundreds of signs they never play. A recording is 30 frames of the same 180 landmark numbers the recogniser reads (arms, both
 hands with 21 points each, and face): numbers only, never video.
 
 The recordings come from the training data (Kaggle Google ASL Signs, ASL Citizen and WLASL), built in

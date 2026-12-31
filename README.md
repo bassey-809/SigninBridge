@@ -177,7 +177,7 @@ Confidence note: the percentage is the model's softmax probability. It is a usef
 | FR3 text + speech | `pages/TranslatorPage.tsx`, `lib/speech.ts` (`WebSpeechOutput`) |
 | FR4 mic or keyboard | `components/InputBar.tsx`, `lib/speech.ts` (`WebSpeechInput`) |
 | FR5 gloss | `lib/gloss.ts` (rules, phrase lookup, `GlossTranslator` interface) |
-| FR6 avatar + captions | `components/AvatarPanel.tsx`, `components/Avatar3D.tsx`, `lib/retarget.ts`, `lib/avatarDraw.ts`, `planSigns` in `gloss.ts`, `public/signs/library.json` |
+| FR6 avatar + captions | `components/AvatarPanel.tsx`, `components/Avatar3D.tsx`, `lib/retarget.ts`, `lib/avatarDraw.ts`, `planSigns` in `gloss.ts`, `public/signs/` (index + one motion file per sign) |
 | FR7 phrase packs | `components/PhrasePacks.tsx`, backend `seed.py`, Admin page |
 | FR8 replay + corrections with consent | `Transcript` replay/correct, `CorrectionDialog`, `/api/corrections` (rejects without consent) |
 | Confidence + confirm-before-speak | `components/ConfirmCard.tsx`, threshold in Settings (default 75%) |

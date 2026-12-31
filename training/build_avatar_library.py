@@ -19,6 +19,7 @@ Steps per sign:
 Output: artifacts/avatar_candidates.json  {GLOSS: [[[180] x 30], ...]}, most typical first.
 
     python build_avatar_library.py                      # uses data/signbridge_training_data.zip
+    python build_avatar_library.py --zip path/to/folder # or a folder of converted recordings
     cd ../frontend && npx vite-node scripts/build-avatar-library.ts
 """
 from __future__ import annotations
@@ -126,13 +127,18 @@ def rank_by_typicality(cands: list[np.ndarray]) -> list[int]:
 
 def build(zip_path: Path, labels: list[str], max_cands: int, keep: int, seed: int) -> tuple[dict, dict]:
     by_label: dict[str, list] = {g: [] for g in labels}
-    with zipfile.ZipFile(zip_path) as z:
-        for name in z.namelist():
-            if not name.endswith(".json"):
-                continue
-            rec = json.loads(z.read(name))
-            if rec.get("label") in by_label:
-                by_label[rec["label"]].append(rec["frames"])
+    def add(rec: dict) -> None:
+        if rec.get("label") in by_label:
+            by_label[rec["label"]].append(rec["frames"])
+
+    if zip_path.is_dir():                       # a folder of converted recordings (searched recursively)
+        for f in sorted(zip_path.rglob("*.json")):
+            add(json.loads(f.read_text()))
+    else:
+        with zipfile.ZipFile(zip_path) as z:
+            for name in z.namelist():
+                if name.endswith(".json"):
+                    add(json.loads(z.read(name)))
     rng = np.random.default_rng(seed)
     signs, report = {}, {}
     for gloss in labels:
@@ -155,7 +161,7 @@ def build(zip_path: Path, labels: list[str], max_cands: int, keep: int, seed: in
 
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--zip", type=Path, default=DEFAULT_ZIP)
+    ap.add_argument("--zip", type=Path, default=DEFAULT_ZIP, help="training-data zip, or a folder of recordings")
     ap.add_argument("--out", type=Path, default=OUT)
     ap.add_argument("--max-candidates", type=int, default=120)
     ap.add_argument("--keep", type=int, default=10, help="candidates kept per sign for stage 2")

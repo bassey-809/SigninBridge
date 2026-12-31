@@ -67,16 +67,46 @@ export async function loadLibrary(): Promise<Record<string, number[][]>> {
 }
 
 /**
- * The sign motions shipped with the app (public/signs/library.json): one real signer's recording per
- * sign, chosen from the training data. Works without the server. Signs saved on the server replace these.
+ * The sign motions shipped with the app: one real signer's recording per sign, chosen from the training
+ * data. Works without the server. Signs saved on the server replace these.
+ *
+ * Only the list of signs (public/signs/index.json, a few KB) is loaded at start. Each built-in sign is
+ * in the returned library as an EMPTY frame list, meaning "has motion, not downloaded yet"; call
+ * withFrames before playing to download the ones needed (public/signs/motion/<GLOSS>.json).
  */
 export async function loadBuiltInLibrary(): Promise<Record<string, number[][]>> {
   try {
-    const res = await fetch(`${import.meta.env.BASE_URL}signs/library.json`);
+    const res = await fetch(`${import.meta.env.BASE_URL}signs/index.json`);
     if (!res.ok) return {};
-    const data = (await res.json()) as { signs?: Record<string, number[][]> };
-    return data.signs ?? {};
+    const data = (await res.json()) as { signs?: string[] };
+    return Object.fromEntries((data.signs ?? []).map((g) => [g, [] as number[][]]));
   } catch {
     return {};
   }
+}
+
+const motionCache = new Map<string, Promise<number[][] | null>>();
+
+/** Download one built-in sign's motion (cached; null if it cannot be loaded). */
+export function builtInMotion(gloss: string): Promise<number[][] | null> {
+  let p = motionCache.get(gloss);
+  if (!p) {
+    p = fetch(`${import.meta.env.BASE_URL}signs/motion/${encodeURIComponent(gloss)}.json`)
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d: { frames?: number[][] } | null) => d?.frames ?? null)
+      .catch(() => null);
+    p.then((f) => { if (!f) motionCache.delete(gloss); });   // try again next time
+    motionCache.set(gloss, p);
+  }
+  return p;
+}
+
+/** A copy of `library` in which every needed built-in sign that is not downloaded yet has its frames. */
+export async function withFrames(library: Record<string, number[][]>, glosses: string[]): Promise<Record<string, number[][]>> {
+  const need = [...new Set(glosses)].filter((g) => library[g]?.length === 0);
+  if (need.length === 0) return library;
+  const loaded = await Promise.all(need.map(async (g) => [g, await builtInMotion(g)] as const));
+  const out = { ...library };
+  for (const [g, f] of loaded) if (f) out[g] = f;
+  return out;
 }

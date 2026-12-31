@@ -164,13 +164,15 @@ export async function translateStaff(text: string, phrases: Phrase[], library: R
  */
 export function planSigns(tokens: GlossToken[], library: Record<string, number[][]>): PlayItem[] {
   const items: PlayItem[] = [];
+  // An empty frame list is a built-in sign that has not been downloaded (see withFrames): show its card.
+  const motion = (g: string) => (library[g]?.length ? library[g] : null);
   for (const t of tokens) {
-    const frames = library[t.gloss] ?? null;
-    if (frames || t.known) {
+    const frames = motion(t.gloss);
+    if (frames || library[t.gloss] || t.known) {
       items.push({ kind: 'sign', gloss: t.gloss, caption: t.gloss, frames });
     } else {
       for (const ch of t.gloss) {
-        if (/[A-Z0-9]/.test(ch)) items.push({ kind: 'letter', gloss: `FS-${ch}`, caption: ch, frames: library[`FS-${ch}`] ?? null });
+        if (/[A-Z0-9]/.test(ch)) items.push({ kind: 'letter', gloss: `FS-${ch}`, caption: ch, frames: motion(`FS-${ch}`) });
       }
     }
   }
