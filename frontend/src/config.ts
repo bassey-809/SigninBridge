@@ -72,13 +72,21 @@ export const STARTER_VOCAB: VocabEntry[] = [
   { gloss: 'NAME', text: 'name' }, { gloss: 'WHERE', text: 'where' },
   { gloss: 'WHAT', text: 'what' }, { gloss: 'EMERGENCY', text: 'emergency' },
   { gloss: 'SICK', text: 'sick' }, { gloss: 'TODAY', text: 'today' },
-  { gloss: 'WAIT', text: 'wait' },
+  { gloss: 'WAIT', text: 'wait' }, { gloss: 'YOU', text: 'you' },
+  { gloss: 'HOW', text: 'how' },
 ];
+
+/** English for Google ASL Signs glosses whose name is not the plain word. */
+const GLOSS_TEXT: Record<string, string> = {
+  'HE-SHE-IT': 'he', 'CALL-PHONE': 'call', 'HAVE-TO': 'have to', OWIE: 'hurt', SHH: 'quiet',
+  TV: 'TV', 'FRENCH-FRIES': 'french fries', 'ICE-CREAM': 'ice cream',
+};
 
 /** English text for a gloss, used when the recogniser's output is shown and spoken. */
 export function glossToText(gloss: string): string {
   const hit = STARTER_VOCAB.find((v) => v.gloss === gloss);
   if (hit) return hit.text;
+  if (GLOSS_TEXT[gloss]) return GLOSS_TEXT[gloss];
   if (gloss.startsWith('FS-')) return gloss.slice(3).toLowerCase();
   return gloss.toLowerCase().replace(/-/g, ' ');
 }
