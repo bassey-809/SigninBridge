@@ -104,5 +104,6 @@ if (!checkOnly) {
   fs.rmSync(path.join(DIR, 'library.json'), { force: true });   // the single-file format used before version 2
   console.log(`wrote ${INDEX} and ${Object.keys(signs).length} motion files; no motion for: ${dropped.join(' ') || '-'}`);
 }
-console.log(`${Object.keys(signs).length - wrong}/${Object.keys(signs).length} recognised as themselves`);
+const total = Object.keys(candidates).length;
+console.log(`${total - wrong}/${total} recognised as themselves`);
 process.exit(wrong ? 1 : 0);

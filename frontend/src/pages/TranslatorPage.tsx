@@ -6,7 +6,8 @@ import { InputBar } from '../components/InputBar';
 import { PhrasePacks } from '../components/PhrasePacks';
 import { Transcript } from '../components/Transcript';
 import { WebcamPanel } from '../components/WebcamPanel';
-import { STARTER_VOCAB, UTTERANCE_IDLE_MS, glossToText } from '../config';
+import { LOOKALIKE_MIN, LOOKALIKE_PAIRS, STARTER_VOCAB, UTTERANCE_IDLE_MS, glossToText } from '../config';
+import { closeLookalike } from '../lib/recognizer';
 import { useRecognizer, useSignRecognition } from '../hooks/useRecognizer';
 import { api, withFrames } from '../lib/api';
 import { planSigns, translateStaff } from '../lib/gloss';
@@ -48,8 +49,9 @@ export default function TranslatorPage({ settings, packs, library }: Props) {
   const handlePrediction = (predictions: Prediction[], sequence: number[][], ms: number) => {
     setLatency(Math.round(ms));
     const top = predictions[0];
-    const sign: RecognisedSign = { gloss: top.gloss, confidence: top.confidence, sequence, alternatives: predictions };
-    if (top.confidence >= settings.threshold) setUtterance((u) => [...u, sign]);
+    const lookalike = closeLookalike(predictions, LOOKALIKE_PAIRS, LOOKALIKE_MIN);
+    const sign: RecognisedSign = { gloss: top.gloss, confidence: top.confidence, sequence, alternatives: predictions, lookalike };
+    if (top.confidence >= settings.threshold && !lookalike) setUtterance((u) => [...u, sign]);
     else setPending((p) => [...p.slice(-2), sign]);   // ask before speaking
   };
 

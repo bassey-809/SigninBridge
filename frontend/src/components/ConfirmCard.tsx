@@ -23,7 +23,9 @@ export function ConfirmCard({ sign, vocabulary, remaining, onConfirm, onChoose, 
           <p className="eyebrow text-warn">Please confirm</p>
           <h2 id="confirm-title" className="mt-1 text-xl">Did you sign “{glossToText(sign.gloss)}”?</h2>
           <p id="confirm-desc" className="hint mt-1">
-            Recognised with {percent(sign.confidence)} confidence. Nothing is spoken until you confirm.{remaining > 1 ? ` ${remaining - 1} more waiting.` : ''}
+            {sign.lookalike
+              ? `“${glossToText(sign.gloss)}” and “${glossToText(sign.lookalike)}” look alike to the camera.`
+              : `Recognised with ${percent(sign.confidence)} confidence.`} Nothing is spoken until you confirm.{remaining > 1 ? ` ${remaining - 1} more waiting.` : ''}
           </p>
         </div>
         <div className="flex flex-wrap gap-2">

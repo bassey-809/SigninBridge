@@ -1,6 +1,6 @@
 import * as tf from '@tensorflow/tfjs';
 import { describe, expect, it } from 'vitest';
-import { SignRecognizer } from './recognizer';
+import { SignRecognizer, closeLookalike } from './recognizer';
 import { FEATURE_DIM, SEQ_LEN } from '../config';
 
 /** A recogniser with a fake model that always gives the same scores, so the vocabulary logic can be tested. */
@@ -37,5 +37,19 @@ describe('sign vocabulary', () => {
     expect(r.predict(seq)[0].gloss).toBe('SHOE');
     r.setVocabulary(['NOPE']);
     expect(r.activeLabels).toHaveLength(4);
+  });
+});
+
+describe('closeLookalike', () => {
+  const pairs: [string, string][] = [['NURSE', 'DOCTOR']];
+  it('names the partner when it is close behind', () => {
+    expect(closeLookalike([{ gloss: 'NURSE', confidence: 0.8 }, { gloss: 'DOCTOR', confidence: 0.15 }], pairs, 0.1)).toBe('DOCTOR');
+    expect(closeLookalike([{ gloss: 'DOCTOR', confidence: 0.6 }, { gloss: 'PAIN', confidence: 0.2 }, { gloss: 'NURSE', confidence: 0.12 }], pairs, 0.1)).toBe('NURSE');
+  });
+  it('stays quiet when the partner is far behind, missing, or the top sign is not in a pair', () => {
+    expect(closeLookalike([{ gloss: 'NURSE', confidence: 0.95 }, { gloss: 'DOCTOR', confidence: 0.04 }], pairs, 0.1)).toBeUndefined();
+    expect(closeLookalike([{ gloss: 'NURSE', confidence: 0.95 }, { gloss: 'SICK', confidence: 0.04 }], pairs, 0.1)).toBeUndefined();
+    expect(closeLookalike([{ gloss: 'SICK', confidence: 0.6 }, { gloss: 'DOCTOR', confidence: 0.3 }, { gloss: 'NURSE', confidence: 0.1 }], pairs, 0.1)).toBeUndefined();
+    expect(closeLookalike([], pairs, 0.1)).toBeUndefined();
   });
 });

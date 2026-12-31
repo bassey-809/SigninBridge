@@ -37,19 +37,32 @@ them as "Accuracy, new signers".
 
 | Test (people the model never saw) | Samples | Accuracy | Confident answers (≥ 75 %) |
 |---|---|---|---|
-| **Core vocabulary (25 signs)** | 1,036 | **92.9 %** | 94 % of answers, 96.1 % right |
-| **Extended vocabulary (265 signs)** | 16,960 | **59.3 %** | 58 % of answers, 79.2 % right |
+| **Core vocabulary (25 signs)** | 1,036 | **93.5 %** | 94 % of answers, 96.9 % right |
+| **Extended vocabulary (265 signs)** | 16,960 | **60.9 %** | 59 % of answers, 81.0 % right |
+| Same model before the NURSE fine-tune (below) | | 92.9 % / 59.3 % | |
 | Previous model (23 signs, Dec 2026), same 15 people | 1,000 | 89.0 % | 93 % of answers, 91.8 % right |
 
-The extra Google data makes the core signs better (89.0 % → 92.9 %), even though the model now knows
+The extra Google data makes the core signs better (89.0 % → 92.9 % before the fine-tune), even though the model now knows
 ten times as many signs. A separate small model trained only on the 25 core signs scored 87.0 %, so the
 big model with a restricted vocabulary is used instead.
 
 Per sign in core mode (recall on the held-out people):
-1.00 HELP, HOW, MONEY, NAME, SORRY, UNDERSTAND, WATER · 0.98 SICK · 0.96 NO, WAIT · 0.94 PLEASE, YES ·
-0.93 BANK · 0.92 MEDICINE · 0.91 THANK-YOU, TODAY, WHERE, YOU · 0.90 GOODBYE · 0.89 HOSPITAL ·
-0.88 HELLO · 0.84 WHAT · 0.79 PAIN · 0.76 DOCTOR · **0.50 NURSE** (confused with DOCTOR).
+1.00 HELP, HOW, MONEY, SORRY, UNDERSTAND, WATER · 0.99 SICK · 0.97 NO · 0.96 PLEASE, WAIT · 0.94 YES ·
+0.93 BANK, NAME, PAIN · 0.92 MEDICINE · 0.91 THANK-YOU, TODAY, YOU · 0.90 GOODBYE, HELLO, WHERE ·
+0.89 HOSPITAL · 0.83 NURSE · 0.76 DOCTOR (mostly read as MEDICINE), WHAT.
 Some signs have only 11–25 test samples, so each per-sign figure can be off by ±10 points.
+
+**NURSE vs DOCTOR.** Both tap the wrist; only the hand shape differs (N vs D/flat hand), and NURSE had
+only 24 training recordings. The first 265-sign model read NURSE right only half the time (3 of 12 as
+DOCTOR, 2 of 25 DOCTOR as NURSE). Fixes:
+1. `training/finetune.py`: 4 more epochs from that model, NURSE weighted ×4 and DOCTOR/MEDICINE ×1.5.
+   NURSE 0.50 → 0.83, DOCTOR unchanged at 0.76, PAIN 0.79 → 0.93, WHAT 0.84 → 0.76; NURSE↔DOCTOR
+   mix-ups on the held-out people 5 → 1 (and that one is below the confidence threshold).
+2. In the app, a "look-alike" rule (`LOOKALIKE_PAIRS` in `frontend/src/config.ts`): if the answer is
+   NURSE or DOCTOR and the other is at least 10 % behind, the app asks "Did you sign …?" even above the
+   threshold. It asks in 0.4 % of signs; with the old model it caught both confident swaps.
+A separate hand-shape classifier for the pair was also tried (95 % on its own, but only +1 sign on top
+of the fine-tune) and left out to keep a single model in the browser.
 
 In extended mode many signs look alike with landmarks alone (e.g. AFTER/THERE, YES/SHOE), and the
 model is small enough to run in a browser (an LSTM, 2 MB), so expect mistakes; the app asks for
@@ -89,7 +102,9 @@ python split_holdout.py --google ~/asl/fullconv --citizen ~/asl/asl_citizen \
     --citizen-test ~/asl/ASL_Citizen/splits/test.csv --wlasl ~/asl/wlasl --out ~/asl/final
 python train.py --data ~/asl/final/train --mirror --balance --units 192 --aug-factor 1 --batch 128 \
     --val 0.08 --test 0.04
-python eval_holdout.py --model artifacts/model.h5 --labels ../frontend/public/models/signbridge/labels.json \
+python finetune.py --model artifacts/model.h5 --labels ../frontend/public/models/signbridge/labels.json \
+    --data ~/asl/final/train --out ~/asl/m270ft --boost NURSE=4 DOCTOR=1.5 MEDICINE=1.5
+python eval_holdout.py --model ~/asl/m270ft/model.h5 --labels ../frontend/public/models/signbridge/labels.json \
     --data ~/asl/final/holdout --core-from core_labels.json   # a labels.json listing the core signs
 python build_avatar_library.py --zip ~/asl/final/train      # avatar motions for every sign
 cd ../frontend && npx vite-node scripts/build-avatar-library.ts

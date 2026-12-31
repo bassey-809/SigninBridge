@@ -104,6 +104,21 @@ export class SignRecognizer {
   }
 }
 
+/**
+ * The look-alike sign to ask about, if the top guess is one of a known pair and its partner is close
+ * behind (at least `min`). `predictions` is best-first, as predict() returns it.
+ */
+export function closeLookalike(predictions: Prediction[], pairs: [string, string][], min: number): string | undefined {
+  const top = predictions[0]?.gloss;
+  for (const [a, b] of pairs) {
+    const partner = top === a ? b : top === b ? a : null;
+    if (!partner) continue;
+    const p = predictions.find((x) => x.gloss === partner);
+    if (p && p.confidence >= min) return partner;
+  }
+  return undefined;
+}
+
 export function topK(probs: number[], labels: string[], k: number): Prediction[] {
   return probs
     .map((confidence, i) => ({ gloss: labels[i], confidence }))

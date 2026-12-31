@@ -56,6 +56,16 @@ export const MEDIAPIPE = {
 };
 
 // ---- Behaviour --------------------------------------------------------------------------------
+/**
+ * Signs the camera often mixes up. If the top answer is one of a pair and the other is close behind
+ * (at least LOOKALIKE_MIN), the app asks before speaking even when confidence is above the threshold.
+ * NURSE/DOCTOR: both tap the wrist, only the hand shape differs. A safety net on top of the fine-tuned
+ * model: on the 15 held-out signers it asks in 0.4 % of signs (with the previous model it caught every
+ * confident NURSE/DOCTOR swap; the current model made none there, but webcams differ from test videos).
+ */
+export const LOOKALIKE_PAIRS: [string, string][] = [['NURSE', 'DOCTOR']];
+export const LOOKALIKE_MIN = 0.1;
+
 export const DEFAULT_SETTINGS = { threshold: 0.75, speak: true, rate: 1, consent: false, overlay: true, continuous: true, aiSentences: false, avatar3d: true, vocabulary: 'core' as Vocabulary };
 /** After the last recognised sign, wait this long before the sentence is committed and spoken. */
 export const UTTERANCE_IDLE_MS = 1500;

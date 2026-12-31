@@ -56,12 +56,12 @@ export function SettingsDialog({ open, settings, server, onChange, onClose }: Pr
               <label className="flex items-start gap-3">
                 <input type="radio" name="vocabulary" className="mt-1" checked={settings.vocabulary === 'core'} onChange={() => onChange({ vocabulary: 'core' })} />
                 <span><span className="font-semibold">Core: hospital and bank</span>
-                  <span className="hint block">The 25 hospital and bank signs (hello, pain, doctor, medicine, money, you, how…). Right 93% of the time with people it has never seen. Recommended.</span></span>
+                  <span className="hint block">The 25 hospital and bank signs (hello, pain, doctor, medicine, money, you, how…). Right 94% of the time with people it has never seen. Recommended.</span></span>
               </label>
               <label className="flex items-start gap-3">
                 <input type="radio" name="vocabulary" className="mt-1" checked={settings.vocabulary === 'extended'} onChange={() => onChange({ vocabulary: 'extended' })} />
                 <span><span className="font-semibold">Extended: everyday signs</span>
-                  <span className="hint block">About 265 everyday signs, including body parts, feelings, food and time words. Right 59% of the time with new people, so check before relying on it.</span></span>
+                  <span className="hint block">About 265 everyday signs, including body parts, feelings, food and time words. Right 61% of the time with new people, so check before relying on it.</span></span>
               </label>
             </div>
           </fieldset>

@@ -30,6 +30,7 @@ export interface RecognisedSign {
   confidence: number;
   sequence: number[][];          // SEQ_LEN x FEATURE_DIM, kept in memory only (for replay and consented corrections)
   alternatives: Prediction[];
+  lookalike?: string;            // a look-alike sign that was close behind, so we ask first
   corrected?: boolean;
 }
 
