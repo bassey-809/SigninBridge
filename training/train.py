@@ -33,6 +33,7 @@ def parse_args() -> argparse.Namespace:
     p.add_argument("--out", default=str(HERE.parent / "frontend" / "public" / "models" / "signbridge"),
                    help="where the TensorFlow.js model + labels.json are written")
     p.add_argument("--arch", default="lstm", choices=["lstm", "gru", "conv"])
+    p.add_argument("--units", type=int, default=96, help="model width (96 for ~25 signs, ~192 for a few hundred)")
     p.add_argument("--epochs", type=int, default=150)
     p.add_argument("--batch", type=int, default=32)
     p.add_argument("--seed", type=int, default=42)
@@ -118,7 +119,7 @@ def main() -> int:
     from model import build_model
 
     tf.keras.utils.set_random_seed(args.seed)
-    model = build_model(len(labels), args.arch)
+    model = build_model(len(labels), args.arch, args.units)
     model.summary()
     callbacks = [
         tf.keras.callbacks.EarlyStopping(monitor="val_loss", patience=20, restore_best_weights=True),
