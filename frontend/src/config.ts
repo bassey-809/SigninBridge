@@ -38,6 +38,12 @@ export const COUNTDOWN_S = 2;
 export const API_BASE: string = import.meta.env.VITE_API_URL ?? 'http://localhost:8000';
 export const MODEL_URL: string = import.meta.env.VITE_MODEL_URL ?? '/models/signbridge/model.json';
 export const LABELS_URL: string = import.meta.env.VITE_LABELS_URL ?? '/models/signbridge/labels.json';
+/**
+ * Sign vocabulary. One model knows ~270 signs. "core" only allows the ~25 hospital and bank signs listed
+ * in labels.json ("core"), which makes it much more accurate; "extended" allows all of them.
+ * See docs/MODEL_KAGGLE_ASL.md for the measured accuracy of each.
+ */
+export type Vocabulary = 'core' | 'extended';
 
 const LOCAL = import.meta.env.VITE_MEDIAPIPE_LOCAL === 'true';
 const GCS = 'https://storage.googleapis.com/mediapipe-models';
@@ -50,7 +56,7 @@ export const MEDIAPIPE = {
 };
 
 // ---- Behaviour --------------------------------------------------------------------------------
-export const DEFAULT_SETTINGS = { threshold: 0.75, speak: true, rate: 1, consent: false, overlay: true, continuous: true, aiSentences: false, avatar3d: true };
+export const DEFAULT_SETTINGS = { threshold: 0.75, speak: true, rate: 1, consent: false, overlay: true, continuous: true, aiSentences: false, avatar3d: true, vocabulary: 'core' as Vocabulary };
 /** After the last recognised sign, wait this long before the sentence is committed and spoken. */
 export const UTTERANCE_IDLE_MS = 1500;
 export const SIGN_MS = 1400;     // avatar: duration of one recorded sign

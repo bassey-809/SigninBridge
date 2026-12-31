@@ -17,7 +17,12 @@ export interface ModelMeta {
   trainedAt?: string;
   smokeTest?: boolean;
   metrics?: { test_accuracy: number; n_train: number; n_val: number; n_test: number };
+  /** The hospital and bank signs used in "core" vocabulary mode. */
+  core?: string[];
+  /** Accuracy on recordings by signers kept out of training entirely (the honest figure), per vocabulary. */
+  heldOut?: { extended?: HeldOut; core?: HeldOut };
 }
+export interface HeldOut { accuracy: number; samples: number; signers: number; confidentShare?: number; confidentAccuracy?: number }
 
 /** Thrown when no trained model has been exported yet (the normal state on a fresh checkout). */
 export class ModelMissingError extends Error {
@@ -27,6 +32,30 @@ export class ModelMissingError extends Error {
 export class SignRecognizer {
   private model: tf.LayersModel | null = null;
   meta: ModelMeta | null = null;
+  /** 1 for each label that may be answered, 0 for the others (null = all). */
+  private mask: number[] | null = null;
+
+  /** Only answer with these signs (null = every sign the model knows). Unknown names are ignored. */
+  setVocabulary(allowed: string[] | null): void {
+    const labels = this.meta?.labels ?? [];
+    const keep = allowed ? labels.map((l) => (allowed.includes(l) ? 1 : 0)) : null;
+    this.mask = keep && keep.some((k) => k) ? keep : null;
+  }
+
+  /** The signs that can currently be answered. */
+  get activeLabels(): string[] {
+    const labels = this.meta?.labels ?? [];
+    return this.mask ? labels.filter((_, i) => this.mask![i]) : labels;
+  }
+
+  /** Apply the vocabulary: other signs get probability 0 and the rest are rescaled to sum to 1. */
+  private restrict(p: number[]): number[] {
+    const m = this.mask;
+    if (!m) return p;
+    const out = p.map((v, i) => v * m[i]);
+    const sum = out.reduce((a, b) => a + b, 0);
+    return sum > 0 ? out.map((v) => v / sum) : out;
+  }
 
   async load(modelUrl = MODEL_URL, labelsUrl = LABELS_URL): Promise<void> {
     let meta: ModelMeta;
@@ -61,7 +90,7 @@ export class SignRecognizer {
     for (let i = 0; i < sequences.length; i += 256) {
       const chunk = sequences.slice(i, i + 256);
       const flat = tf.tidy(() => (model.predict(tf.tensor3d(chunk)) as tf.Tensor).dataSync() as Float32Array);
-      for (let j = 0; j < chunk.length; j++) out.push(Array.from(flat.subarray(j * n, (j + 1) * n)));
+      for (let j = 0; j < chunk.length; j++) out.push(this.restrict(Array.from(flat.subarray(j * n, (j + 1) * n))));
     }
     return out;
   }
@@ -71,7 +100,7 @@ export class SignRecognizer {
     if (!this.model || !this.meta) throw new Error('Model not loaded');
     const model = this.model;
     const probs = tf.tidy(() => (model.predict(tf.tensor3d([sequence])) as tf.Tensor).dataSync() as Float32Array);
-    return topK(Array.from(probs), this.meta.labels, 3);
+    return topK(this.restrict(Array.from(probs)), this.meta.labels, 3);
   }
 }
 

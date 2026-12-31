@@ -29,22 +29,38 @@ const checkOnly = process.argv.includes('--check');
 
 type TF = typeof import('@tensorflow/tfjs');
 const tf: TF = await import(process.env.TFJS_NODE ?? '@tensorflow/tfjs');
-const modelDir = path.resolve('public/models/signbridge');
-const mj = JSON.parse(fs.readFileSync(path.join(modelDir, 'model.json'), 'utf8'));
-const labels: string[] = JSON.parse(fs.readFileSync(path.join(modelDir, 'labels.json'), 'utf8')).labels;
-const weights = Buffer.concat(mj.weightsManifest.flatMap((g: { paths: string[] }) => g.paths.map((p) => fs.readFileSync(path.join(modelDir, p)))));
-const model = await tf.loadLayersModel(tf.io.fromMemory({
-  modelTopology: mj.modelTopology, weightSpecs: mj.weightsManifest.flatMap((g: { weights: unknown[] }) => g.weights),
-  weightData: weights.buffer.slice(weights.byteOffset, weights.byteOffset + weights.byteLength),
-}));
-const classify = (seqs: number[][][]): number[][] => {
-  const t = tf.tensor3d(seqs);
-  const p = model.predict(t) as import('@tensorflow/tfjs').Tensor;
-  const out = p.arraySync() as number[][];
-  t.dispose(); p.dispose();
-  return out;
+async function loadModel(dir: string) {
+  const mj = JSON.parse(fs.readFileSync(path.join(dir, 'model.json'), 'utf8'));
+  const labels: string[] = JSON.parse(fs.readFileSync(path.join(dir, 'labels.json'), 'utf8')).labels;
+  const weights = Buffer.concat(mj.weightsManifest.flatMap((g: { paths: string[] }) => g.paths.map((p) => fs.readFileSync(path.join(dir, p)))));
+  const model = await tf.loadLayersModel(tf.io.fromMemory({
+    modelTopology: mj.modelTopology, weightSpecs: mj.weightsManifest.flatMap((g: { weights: unknown[] }) => g.weights),
+    weightData: weights.buffer.slice(weights.byteOffset, weights.byteOffset + weights.byteLength),
+  }));
+  const classify = (seqs: number[][][]): number[][] => {
+    const t = tf.tensor3d(seqs);
+    const p = model.predict(t) as import('@tensorflow/tfjs').Tensor;
+    const out = p.arraySync() as number[][];
+    t.dispose(); p.dispose();
+    return out;
+  };
+  return { labels, classify };
+}
+// Core signs are checked the way the app reads them by default (only the core signs allowed);
+// every other sign against all ~265 signs.
+const full = await loadModel(path.resolve('public/models/signbridge'));
+const coreList: string[] = JSON.parse(fs.readFileSync(path.resolve('public/models/signbridge/labels.json'), 'utf8')).core ?? [];
+const coreIdx = coreList.map((g) => full.labels.indexOf(g));
+const core = {
+  labels: coreList,
+  classify: (seqs: number[][][]) => full.classify(seqs).map((p) => {
+    const q = coreIdx.map((i) => p[i]);
+    const sum = q.reduce((a, b) => a + b, 0) || 1;
+    return q.map((v) => v / sum);
+  }),
 };
-const top = (p: number[]) => { const i = p.indexOf(Math.max(...p)); return { gloss: labels[i], prob: p[i] }; };
+const models = [core, full];
+const top = (p: number[], labels: string[]) => { const i = p.indexOf(Math.max(...p)); return { gloss: labels[i], prob: p[i] }; };
 
 const candidates: Record<string, number[][][]> = checkOnly
   ? Object.fromEntries((JSON.parse(fs.readFileSync(INDEX, 'utf8')).signs as string[])
@@ -55,12 +71,15 @@ const signs: Record<string, number[][]> = {};
 let wrong = 0;
 const dropped: string[] = [];
 for (const [gloss, list] of Object.entries(candidates)) {
-  const probs = classify(list);
+  const m = models.find((x) => x.labels.includes(gloss));
+  if (!m) { dropped.push(gloss); console.log(`drop  ${gloss.padEnd(14)} no model knows this sign`); continue; }
+  const labels = m.labels;
+  const probs = m.classify(list);
   const own = probs.map((p) => p[labels.indexOf(gloss)]);
-  let pick = probs.findIndex((p, i) => top(p).gloss === gloss && own[i] >= MIN_CONFIDENCE);
+  let pick = probs.findIndex((p, i) => top(p, labels).gloss === gloss && own[i] >= MIN_CONFIDENCE);
   const confident = pick >= 0;
   if (!confident) pick = own.indexOf(Math.max(...own));
-  const t = top(probs[pick]);
+  const t = top(probs[pick], labels);
   const good = t.gloss === gloss && own[pick] >= MIN_KEEP;
   if (!good && checkOnly) wrong++;
   if (good) signs[gloss] = list[pick];

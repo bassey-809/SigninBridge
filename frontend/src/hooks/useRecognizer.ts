@@ -1,7 +1,7 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ModelMissingError, SignRecognizer, topK, type ModelMeta } from '../lib/recognizer';
 import { decodeContinuous } from '../lib/continuous';
-import { CONTINUOUS_MAX_FRAMES, END_GAP_FRAMES, MAX_SIGN_FRAMES } from '../config';
+import { CONTINUOUS_MAX_FRAMES, END_GAP_FRAMES, MAX_SIGN_FRAMES, type Vocabulary } from '../config';
 import { SignSegmenter } from '../lib/segmenter';
 import { framesToSequence } from '../lib/features';
 import type { FeatureFrame, Prediction } from '../types';
@@ -9,7 +9,7 @@ import type { FeatureFrame, Prediction } from '../types';
 export type ModelStatus = 'loading' | 'ready' | 'missing' | 'error';
 
 /** Loads the TensorFlow.js model once when the page opens. */
-export function useRecognizer() {
+export function useRecognizer(vocabulary: Vocabulary = 'core') {
   const [status, setStatus] = useState<ModelStatus>('loading');
   const [message, setMessage] = useState('');
   const [recognizer, setRecognizer] = useState<SignRecognizer | null>(null);
@@ -28,7 +28,13 @@ export function useRecognizer() {
     return () => { cancelled = true; };
   }, []);
 
-  return { status, message, recognizer, meta };
+  // Switching vocabulary only changes which signs may be answered; the model stays loaded.
+  const labels = useMemo(() => {
+    recognizer?.setVocabulary(vocabulary === 'core' ? meta?.core ?? null : null);
+    return recognizer?.activeLabels ?? null;
+  }, [recognizer, meta, vocabulary]);
+
+  return { status, message, recognizer, meta, labels };
 }
 
 /**

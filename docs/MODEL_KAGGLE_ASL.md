@@ -1,49 +1,64 @@
-# The sign model: 23 signs trained on public data
+# The sign model: 265 signs trained on public data
 
 The model in `frontend/public/models/signbridge/` was trained only on public ASL datasets from Kaggle.
-Nobody on the team had to record anything. It recognises **23 of the 25 starter signs**.
-EMERGENCY and ACCOUNT are not in any of the datasets with enough examples; the app fingerspells them.
+Nobody on the team had to record anything. It knows **265 signs**: the whole Google ASL Signs
+vocabulary (250 everyday signs) plus the hospital and bank signs. EMERGENCY and ACCOUNT are not in any
+dataset with enough examples; the app fingerspells them.
+
+The app has two vocabulary settings (Settings → Recognition → Sign vocabulary), both using this one model:
+
+- **Core: hospital and bank** (default): only the 25 signs in labels.json `core` may be answered
+  (HELLO, GOODBYE, YES, NO, PLEASE, THANK-YOU, SORRY, HELP, PAIN, DOCTOR, NURSE, MEDICINE, HOSPITAL,
+  WATER, MONEY, BANK, UNDERSTAND, NAME, WHERE, WHAT, SICK, TODAY, WAIT, YOU, HOW). The other signs'
+  scores are set to zero, which makes it far more accurate.
+- **Extended: everyday signs**: all 265 signs, for more words with more mistakes.
 
 ## Where the data came from
 
 | Dataset (Kaggle) | What it is | Signs used | Samples |
 |---|---|---|---|
-| Google *Isolated Sign Language Recognition* (`asl-signs`) | MediaPipe landmarks from phone video, 21 Deaf signers | 10 | 3,377 |
-| *ASL Citizen* (`abd0kamel/asl-citizen`) | **Webcam** videos, 52 Deaf signers: closest to how the app is used | 23 | 834 |
-| *WLASL* (`risangbaskoro/wlasl-processed`) | Older web videos, many signers | 23 | 185 (EMERGENCY's 4 were too few) |
+| Google *Isolated Sign Language Recognition* (`asl-signs`) | MediaPipe landmarks from phone video, 21 Deaf signers | all 250 | 83,939 (of 94,477; 10,538 never had the hands at signing height) |
+| *ASL Citizen* (`abd0kamel/asl-citizen`) | **Webcam** videos, 52 Deaf signers: closest to how the app is used | 25 | 926 |
+| *WLASL* (`risangbaskoro/wlasl-processed`) | Older web videos, many signers | 23 | 185 |
 
-All 4,400 converted samples (numbers only, no video) are in `training/data/signbridge_training_data.zip`,
-so the model can be retrained without downloading anything.
-
-Signs: HELLO, GOODBYE, YES, NO, PLEASE, THANK-YOU, SORRY, HELP, PAIN, DOCTOR, NURSE, MEDICINE, HOSPITAL,
-WATER, MONEY, BANK, UNDERSTAND, NAME, WHERE, WHAT, SICK, TODAY, WAIT. ASL Citizen has two ways to sign
-DOCTOR, HOSPITAL, MONEY and WHAT; both are trained under the same word.
+The full Google set was streamed out of Kaggle's 40 GB zip one recording at a time and converted on the
+spot (`training/fetch_kaggle_asl_full.py`), leaving ~3 GB of numbers. That is too big for the
+repository, so `training/data/signbridge_training_data.zip` still holds only the earlier 4,400-sample
+subset; run the script to rebuild the rest. ASL Citizen has two ways to sign DOCTOR, HOSPITAL, MONEY,
+WHAT and HOW; both are trained under the same word.
 
 ## How good is it
 
-Measured the honest way: a model was trained **without 15 people** and tested on their 1,000
-recordings, so it had never seen those signers.
+Measured the honest way: **15 people were kept out of training completely** (4 of Google's signers and
+ASL Citizen's own test signers; `training/split_holdout.py`), and the model was tested on their
+recordings. The shipped model is exactly the one tested (it never saw those 15 people either).
+`training/eval_holdout.py` recomputes these figures and stores them in labels.json, where the app shows
+them as "Accuracy, new signers".
 
-| Test (people the model never saw) | Samples | Accuracy |
-|---|---|---|
-| **All held-out people** | 1,000 | **89.0 %** |
-| Webcam signers only (ASL Citizen's own test signers) | 342 | 88.0 % |
-| Phone-video signers only | 658 | 89.5 % |
-| Answers with confidence ≥ 75 % (the app's default threshold; 93 % of answers) | 930 | 91.8 % |
-| Final model, random 15 % test split (people also seen in training, so optimistic; the app shows this figure) | 659 | 88.8 % |
+| Test (people the model never saw) | Samples | Accuracy | Confident answers (≥ 75 %) |
+|---|---|---|---|
+| **Core vocabulary (25 signs)** | 1,036 | **92.9 %** | 94 % of answers, 96.1 % right |
+| **Extended vocabulary (265 signs)** | 16,960 | **59.3 %** | 58 % of answers, 79.2 % right |
+| Previous model (23 signs, Dec 2026), same 15 people | 1,000 | 89.0 % | 93 % of answers, 91.8 % right |
 
-Per sign on the held-out **webcam** signers (recall):
-1.00 BANK, GOODBYE, HELLO, PAIN, PLEASE, SICK, SORRY, WAIT, WATER, YES ·
-0.93 UNDERSTAND · 0.92 MONEY, WHERE · 0.91 NO, TODAY · 0.89 HOSPITAL · 0.86 NAME · 0.85 HELP ·
-0.83 THANK-YOU · 0.72 DOCTOR · 0.67 NURSE · 0.62 MEDICINE · **0.60 WHAT**.
+The extra Google data makes the core signs better (89.0 % → 92.9 %), even though the model now knows
+ten times as many signs. A separate small model trained only on the 25 core signs scored 87.0 %, so the
+big model with a restricted vocabulary is used instead.
 
-Weakest: WHAT (two different signs, confused with WAIT), MEDICINE and NURSE (confused with MONEY and
-each other), DOCTOR (confused with MONEY). Only ~12–25 test samples per sign, so each per-sign figure
-can be off by ±10 points.
+Per sign in core mode (recall on the held-out people):
+1.00 HELP, HOW, MONEY, NAME, SORRY, UNDERSTAND, WATER · 0.98 SICK · 0.96 NO, WAIT · 0.94 PLEASE, YES ·
+0.93 BANK · 0.92 MEDICINE · 0.91 THANK-YOU, TODAY, WHERE, YOU · 0.90 GOODBYE · 0.89 HOSPITAL ·
+0.88 HELLO · 0.84 WHAT · 0.79 PAIN · 0.76 DOCTOR · **0.50 NURSE** (confused with DOCTOR).
+Some signs have only 11–25 test samples, so each per-sign figure can be off by ±10 points.
 
-Limits to state in a report: isolated signs only (no sentences); the data is from fluent Deaf
-signers, so learners who sign less precisely will score lower; live accuracy with your webcam has not
-been measured yet (see `docs/TEST_CHECKLIST.md`).
+In extended mode many signs look alike with landmarks alone (e.g. AFTER/THERE, YES/SHOE), and the
+model is small enough to run in a browser (an LSTM, 2 MB), so expect mistakes; the app asks for
+confirmation below the confidence threshold.
+
+Limits to state in a report: isolated signs (continuous signing is decoded from them, see
+`docs/CONTINUOUS_AND_SENTENCES.md`); the data is from fluent Deaf signers, so learners who sign less
+precisely will score lower; live accuracy with your webcam has not been measured yet (see
+`docs/TEST_CHECKLIST.md`).
 
 ## How the data was converted
 
@@ -60,9 +75,27 @@ raised-hands part, resampled to 30 frames.
   (hands ×2, pose lite, face every 3rd frame) run over each video.
 
 Training options: `--mirror` (half the augmented copies are flipped left/right, for left-handed
-signers) and `--balance` (signs with ~30 samples count as much as signs with ~370).
+signers), `--balance` (signs with ~30 samples count as much as signs with ~370) and `--units`
+(model width: 96 for ~25 signs, 192 for the 265-sign model).
 
 ## Retrain or add signs
+
+The 265-sign model (about 2 hours to download, 1 hour to train on 4 CPU cores):
+
+```bash
+cd training
+python fetch_kaggle_asl_full.py --out ~/asl/fullconv
+python split_holdout.py --google ~/asl/fullconv --citizen ~/asl/asl_citizen \
+    --citizen-test ~/asl/ASL_Citizen/splits/test.csv --wlasl ~/asl/wlasl --out ~/asl/final
+python train.py --data ~/asl/final/train --mirror --balance --units 192 --aug-factor 1 --batch 128 \
+    --val 0.08 --test 0.04
+python eval_holdout.py --model artifacts/model.h5 --labels ../frontend/public/models/signbridge/labels.json \
+    --data ~/asl/final/holdout --core-from core_labels.json   # a labels.json listing the core signs
+python build_avatar_library.py --zip ~/asl/final/train      # avatar motions for every sign
+cd ../frontend && npx vite-node scripts/build-avatar-library.ts
+```
+
+The small 23-sign model from the repository's own data:
 
 ```bash
 cd training

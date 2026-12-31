@@ -127,9 +127,22 @@ def rank_by_typicality(cands: list[np.ndarray]) -> list[int]:
 
 def build(zip_path: Path, labels: list[str], max_cands: int, keep: int, seed: int) -> tuple[dict, dict]:
     by_label: dict[str, list] = {g: [] for g in labels}
+    seen: dict[str, int] = {g: 0 for g in labels}
+    cap = 2 * max_cands                         # keep memory bounded on big datasets: a random sample per sign
+    pick = np.random.default_rng(seed + 1)
+
     def add(rec: dict) -> None:
-        if rec.get("label") in by_label:
-            by_label[rec["label"]].append(rec["frames"])
+        g = rec.get("label")
+        if g not in by_label:
+            return
+        frames = np.asarray(rec["frames"], dtype=np.float32)
+        seen[g] += 1
+        if len(by_label[g]) < cap:
+            by_label[g].append(frames)
+        else:                                   # reservoir sampling: every recording equally likely to be kept
+            j = int(pick.integers(seen[g]))
+            if j < cap:
+                by_label[g][j] = frames
 
     if zip_path.is_dir():                       # a folder of converted recordings (searched recursively)
         for f in sorted(zip_path.rglob("*.json")):
@@ -143,7 +156,7 @@ def build(zip_path: Path, labels: list[str], max_cands: int, keep: int, seed: in
     signs, report = {}, {}
     for gloss in labels:
         cands = [c for c in (prepare(f) for f in by_label[gloss]) if c is not None]
-        report[gloss] = {"recordings": len(by_label[gloss]), "usable": len(cands)}
+        report[gloss] = {"recordings": seen[gloss], "usable": len(cands)}
         if not cands:
             continue
         # If many recordings show the second hand, the sign uses both hands: compare only those, so the
@@ -166,9 +179,10 @@ def main() -> None:
     ap.add_argument("--max-candidates", type=int, default=120)
     ap.add_argument("--keep", type=int, default=10, help="candidates kept per sign for stage 2")
     ap.add_argument("--seed", type=int, default=0)
+    ap.add_argument("--labels", type=Path, default=LABELS, help="labels.json listing the signs to build")
     args = ap.parse_args()
 
-    labels = json.loads(LABELS.read_text())["labels"]
+    labels = json.loads(args.labels.read_text())["labels"]
     signs, report = build(args.zip, labels, args.max_candidates, args.keep, args.seed)
     args.out.parent.mkdir(parents=True, exist_ok=True)
     args.out.write_text(json.dumps(signs, separators=(",", ":")))

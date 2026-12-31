@@ -34,7 +34,7 @@ const DROP = new Set([
 ]);
 
 const WORDS: Record<string, string> = {
-  i: 'ME', me: 'ME', my: 'MY', mine: 'MY', you: 'YOU', your: 'YOUR', yours: 'YOUR', we: 'WE', us: 'WE', he: 'HE', she: 'SHE', they: 'THEY',
+  i: 'ME', me: 'ME', my: 'MY', mine: 'MY', you: 'YOU', your: 'YOUR', yours: 'YOUR', we: 'WE', us: 'WE', he: 'HE-SHE-IT', she: 'HE-SHE-IT', him: 'HE-SHE-IT', her: 'HE-SHE-IT', they: 'THEY',
   take: 'TAKE', takes: 'TAKE', took: 'TAKE', taking: 'TAKE', give: 'GIVE', show: 'SHOW', bring: 'BRING',
   medicine: 'MEDICINE', medication: 'MEDICINE', pill: 'MEDICINE', pills: 'MEDICINE', tablet: 'MEDICINE', tablets: 'MEDICINE',
   doctor: 'DOCTOR', dr: 'DOCTOR', nurse: 'NURSE', hospital: 'HOSPITAL', clinic: 'HOSPITAL',
@@ -44,16 +44,20 @@ const WORDS: Record<string, string> = {
   money: 'MONEY', cash: 'MONEY', bank: 'BANK', account: 'ACCOUNT', open: 'OPEN', withdraw: 'TAKE-OUT', deposit: 'PUT-IN',
   want: 'WANT', wants: 'WANT', need: 'NEED', needs: 'NEED', help: 'HELP', have: 'HAVE', has: 'HAVE', had: 'HAVE',
   sign: 'SIGN', signature: 'SIGN', wait: 'WAIT', understand: 'UNDERSTAND', name: 'NAME', water: 'WATER',
-  see: 'SEE', call: 'CALL', repeat: 'AGAIN', again: 'AGAIN', not: 'NOT', cannot: 'CANNOT',
+  see: 'SEE', call: 'CALL-PHONE', phone: 'CALL-PHONE', must: 'HAVE-TO', repeat: 'AGAIN', again: 'AGAIN', not: 'NOT', cannot: 'CANNOT',
   yes: 'YES', yeah: 'YES', no: 'NO', hello: 'HELLO', hi: 'HELLO', goodbye: 'GOODBYE', bye: 'GOODBYE',
   thanks: 'THANK-YOU', sorry: 'SORRY', today: 'TODAY', tomorrow: 'TOMORROW', yesterday: 'YESTERDAY', now: 'NOW',
   day: 'DAY', days: 'DAY', week: 'WEEK', night: 'NIGHT', morning: 'MORNING', twice: 'TWO-TIMES', once: 'ONE-TIME',
   id: 'ID', here: 'HERE', form: 'FORM',
+  // Everyday words of the Google ASL Signs vocabulary whose sign has another name.
+  mum: 'MOM', mommy: 'MOM', mother: 'MOM', daddy: 'DAD', father: 'DAD', grandmother: 'GRANDMA', grandfather: 'GRANDPA',
+  kid: 'CHILD', kids: 'CHILD', children: 'CHILD', foot: 'FEET', teeth: 'TOOTH', tired: 'SLEEPY', angry: 'MAD',
+  shop: 'STORE', cop: 'POLICE', firefighter: 'FIREMAN', television: 'TV', tv: 'TV', toilet: 'POTTY', bathroom: 'POTTY',
   zero: 'ZERO', one: 'ONE', two: 'TWO', three: 'THREE', four: 'FOUR', five: 'FIVE', six: 'SIX', seven: 'SEVEN', eight: 'EIGHT', nine: 'NINE', ten: 'TEN',
   '0': 'ZERO', '1': 'ONE', '2': 'TWO', '3': 'THREE', '4': 'FOUR', '5': 'FIVE', '6': 'SIX', '7': 'SEVEN', '8': 'EIGHT', '9': 'NINE', '10': 'TEN',
 };
 
-const BIGRAMS: Record<string, string> = { 'thank you': 'THANK-YOU' };
+const BIGRAMS: Record<string, string> = { 'thank you': 'THANK-YOU', 'have to': 'HAVE-TO', 'ice cream': 'ICE-CREAM', 'french fries': 'FRENCH-FRIES' };
 
 const LEXICON = new Set<string>([...Object.values(WORDS), ...STARTER_VOCAB.map((v) => v.gloss)]);
 const TIME_WORDS = new Set(['TODAY', 'TOMORROW', 'YESTERDAY', 'NOW']);
@@ -158,6 +162,13 @@ export async function translateStaff(text: string, phrases: Phrase[], library: R
   return { tokens: await rules.translate(text, phrases), source: 'rules' };
 }
 
+/** "EYES" -> "EYE", "JUMPING" -> "JUMP", "DANCED" -> "DANCE" when only the plain form is a known sign. */
+export function stemInLibrary(gloss: string, library: Record<string, number[][]>): string | null {
+  const tries = [gloss.replace(/IES$/, 'Y'), gloss.replace(/ES$/, ''), gloss.replace(/S$/, ''), gloss.replace(/ING$/, ''),
+    gloss.replace(/ING$/, 'E'), gloss.replace(/(.)\1ING$/, '$1'), gloss.replace(/ED$/, ''), gloss.replace(/D$/, ''), gloss.replace(/(.)\1ED$/, '$1')];
+  return tries.find((g) => g !== gloss && g.length >= 2 && library[g]) ?? null;
+}
+
 /**
  * Gloss tokens -> avatar steps. A sign with a recorded motion plays it; a known sign without
  * motion shows a caption card; an unknown word (e.g. a name) is fingerspelled letter by letter.
@@ -166,7 +177,8 @@ export function planSigns(tokens: GlossToken[], library: Record<string, number[]
   const items: PlayItem[] = [];
   // An empty frame list is a built-in sign that has not been downloaded (see withFrames): show its card.
   const motion = (g: string) => (library[g]?.length ? library[g] : null);
-  for (const t of tokens) {
+  for (const raw of tokens) {
+    const t = library[raw.gloss] || raw.known ? raw : { ...raw, gloss: stemInLibrary(raw.gloss, library) ?? raw.gloss };
     const frames = motion(t.gloss);
     if (frames || library[t.gloss] || t.known) {
       items.push({ kind: 'sign', gloss: t.gloss, caption: t.gloss, frames });

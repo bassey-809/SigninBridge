@@ -54,4 +54,5 @@ export interface Settings {
   continuous: boolean;  // read several signs made without a pause (no need to drop the hands between signs)
   aiSentences: boolean; // ask the server's AI (Gemini or Claude) to word signed sentences; sends gloss words only
   avatar3d: boolean;    // realistic 3D avatar (falls back to the simple 2D figure without WebGL)
+  vocabulary: 'core' | 'extended'; // which recognition model: core hospital/bank signs, or ~270 everyday signs
 }

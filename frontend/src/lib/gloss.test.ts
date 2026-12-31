@@ -63,3 +63,17 @@ describe('planSigns', () => {
     ]);
   });
 });
+
+describe('stemInLibrary', () => {
+  it('finds the plain form of a plural or verb when only that is a sign', async () => {
+    const { stemInLibrary } = await import('./gloss');
+    const lib = { EYE: [], JUMP: [], DANCE: [], CRY: [], STOP: [] };
+    expect(stemInLibrary('EYES', lib)).toBe('EYE');
+    expect(stemInLibrary('JUMPING', lib)).toBe('JUMP');
+    expect(stemInLibrary('DANCED', lib)).toBe('DANCE');
+    expect(stemInLibrary('DANCING', lib)).toBe('DANCE');
+    expect(stemInLibrary('CRIES', lib)).toBe('CRY');
+    expect(stemInLibrary('STOPPED', lib)).toBe('STOP');
+    expect(stemInLibrary('HOUSE', lib)).toBeNull();
+  });
+});

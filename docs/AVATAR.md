@@ -22,10 +22,18 @@ two stages:
    recordings show both hands, only two-handed recordings are compared.
 2. `frontend/scripts/build-avatar-library.ts` runs the top 10 candidates through the recognition
    model and keeps the most typical one that the model recognises as the right sign with at least 90%
-   confidence.
+   confidence (core signs are checked the way the app reads them by default, with only the core
+   signs allowed). If none reaches 90%, the best one is kept when it is still recognised as the
+   right sign with at least 60% ("weak"); otherwise the sign gets no motion.
 
-Result: all 23 signs are recognised as themselves (97–100%). The model was trained on the same data,
-so this checks the labels and the clean-up; it does not prove the motion looks natural to a signer.
+Result: all 265 signs have motion and are recognised as themselves: 250 at 90% or more, 15 "weak"
+(ANIMAL, AWAKE, BESIDE, CAR, CHIN, FINGER, FLAG, HAVE, LIPS, LISTEN, MOUTH, NAP, SAY, WAKE, WINDOW).
+All 25 core signs are recognised at 100%. The model was trained on the same data, so this checks the
+labels and the clean-up; it does not prove the motion looks natural to a signer.
+
+Typed English reaches these signs through the rules in `frontend/src/lib/gloss.ts` (e.g. "mother" →
+MOM, "tired" → SLEEPY) or the AI translation, and plurals or verb forms fall back to the plain sign
+when only that exists ("eyes" → EYE, "jumping" → JUMP).
 
 Rebuild after training new signs:
 ```bash
@@ -95,7 +103,7 @@ To use another model: export a humanoid as `.glb` with a Mixamo-style skeleton (
 
 ## 4. Limits
 
-- 23 signs have motion. Other words show a caption card or are fingerspelled; letters have no motion.
+- 265 signs have motion. Other words show a caption card or are fingerspelled; letters have no motion.
 - Signs are joined by a straight eased movement; real signers also change how each sign starts and
   ends depending on its neighbours. Facial grammar covers question eyebrows and a few sign
   expressions only (section 2b).

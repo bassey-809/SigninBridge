@@ -28,7 +28,7 @@ export function signsToText(signs: RecognisedSign[]): string {
 
 /** Main screen: Deaf user's signing on the left, avatar on the right, conversation underneath. */
 export default function TranslatorPage({ settings, packs, library }: Props) {
-  const model = useRecognizer();
+  const model = useRecognizer(settings.vocabulary);
   const [transcript, setTranscript] = useState<TranscriptEntry[]>([]);
   const [utterance, setUtterance] = useState<RecognisedSign[]>([]);   // signs confirmed but not yet spoken
   const [pending, setPending] = useState<RecognisedSign[]>([]);       // low-confidence signs waiting for a yes/no
@@ -36,7 +36,7 @@ export default function TranslatorPage({ settings, packs, library }: Props) {
   const [latency, setLatency] = useState<number | null>(null);
   const [fixing, setFixing] = useState<TranscriptEntry | null>(null);
 
-  const vocabulary = useMemo(() => model.meta?.labels ?? STARTER_VOCAB.map((v) => v.gloss), [model.meta]);
+  const vocabulary = useMemo(() => model.labels ?? STARTER_VOCAB.map((v) => v.gloss), [model.labels]);
   const allPhrases = useMemo(() => packs.flatMap((p) => p.phrases), [packs]);
 
   // ---- Direction 1: sign -> text + speech -----------------------------------------------------
@@ -128,6 +128,7 @@ export default function TranslatorPage({ settings, packs, library }: Props) {
   };
 
   const last = utterance[utterance.length - 1];
+  const heldOut = model.meta?.heldOut?.[settings.vocabulary];
 
   return (
     <div className="flex flex-col gap-6">
@@ -139,7 +140,10 @@ export default function TranslatorPage({ settings, packs, library }: Props) {
         {model.meta?.metrics && (
           <dl className="flex gap-6 text-sm">
             <div><dt className="eyebrow">Vocabulary</dt><dd className="text-lg font-semibold">{vocabulary.length} signs</dd></div>
-            <div><dt className="eyebrow">Test accuracy</dt><dd className="text-lg font-semibold">{percent(model.meta.metrics.test_accuracy)}</dd></div>
+            {heldOut
+              ? <div title={`Measured on ${heldOut.samples} recordings by ${heldOut.signers} people the model never saw in training`}>
+                  <dt className="eyebrow">Accuracy, new signers</dt><dd className="text-lg font-semibold">{percent(heldOut.accuracy)}</dd></div>
+              : <div><dt className="eyebrow">Test accuracy</dt><dd className="text-lg font-semibold">{percent(model.meta.metrics.test_accuracy)}</dd></div>}
           </dl>
         )}
       </div>

@@ -50,6 +50,21 @@ export function SettingsDialog({ open, settings, server, onChange, onClose }: Pr
 
       <div className="flex max-h-[70vh] flex-col gap-5 overflow-y-auto px-6 py-5">
         <Section title="Recognition">
+          <fieldset>
+            <legend className="font-semibold">Sign vocabulary</legend>
+            <div className="mt-2 flex flex-col gap-2">
+              <label className="flex items-start gap-3">
+                <input type="radio" name="vocabulary" className="mt-1" checked={settings.vocabulary === 'core'} onChange={() => onChange({ vocabulary: 'core' })} />
+                <span><span className="font-semibold">Core: hospital and bank</span>
+                  <span className="hint block">The 25 hospital and bank signs (hello, pain, doctor, medicine, money, you, how…). Right 93% of the time with people it has never seen. Recommended.</span></span>
+              </label>
+              <label className="flex items-start gap-3">
+                <input type="radio" name="vocabulary" className="mt-1" checked={settings.vocabulary === 'extended'} onChange={() => onChange({ vocabulary: 'extended' })} />
+                <span><span className="font-semibold">Extended: everyday signs</span>
+                  <span className="hint block">About 265 everyday signs, including body parts, feelings, food and time words. Right 59% of the time with new people, so check before relying on it.</span></span>
+              </label>
+            </div>
+          </fieldset>
           <div>
             <label htmlFor="threshold" className="font-semibold">Confirmation threshold: {percent(settings.threshold)}</label>
             <p className="hint">Signs recognised with less confidence than this are shown for confirmation before they are spoken. Higher is safer; lower is faster.</p>
